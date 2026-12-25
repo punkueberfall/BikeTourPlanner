@@ -3,7 +3,7 @@
 ![routing: GraphHopper 11](https://img.shields.io/badge/routing-GraphHopper%2011-1f6feb)
 ![frontend: TypeScript + React](https://img.shields.io/badge/frontend-TypeScript%20%2B%20React-3178c6)
 ![region: Graz / Styria](https://img.shields.io/badge/region-Graz%20%2F%20Styria-2e7d32)
-![license: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-green)
+![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-green)
 
 Plan bike rides on your own machine: draw a rough line and get a real route, or name a length
 and some climbing and get suggestions. The app is an installable PWA with a German interface.
