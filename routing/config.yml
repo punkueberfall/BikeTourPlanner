@@ -1,0 +1,75 @@
+graphhopper:
+
+  # OSM extract. Paths are relative to the routing/ folder (run GraphHopper from there).
+  # Steiermark (Styria, Austria) - covers Graz. From download.openstreetmap.fr.
+  datareader.file: data/steiermark.osm.pbf
+  graph.location: data/graph-cache
+
+  ##### Routing profiles #####
+  # Single bike profile. weighting defaults to "custom". bike.json / bike_elevation.json
+  # are GraphHopper's built-in bike cost models (bundled in the jar). The frontend sends an
+  # additional per-request custom_model that adds the "corridor" area rule for sketch-to-route.
+  # Put your OWN tuned models in custom_models/ under a different name (not bike*.json) and
+  # add them to the list below.
+  profiles:
+    - name: bike
+      custom_model_files: [bike.json, bike_elevation.json]
+
+  custom_models.directory: custom_models
+
+  # No speed mode (CH) for bike: request-time custom models require ch.disable=true.
+  profiles_ch: []
+
+  # Hybrid mode (Landmarks) speeds up the flexible queries the sketch feature makes.
+  profiles_lm:
+    - profile: bike
+
+  ##### Encoded values #####
+  # Required by bike.json / bike_elevation.json, plus surface/smoothness for quality tuning.
+  graph.encoded_values: bike_priority, bike_access, roundabout, bike_average_speed, bike_road_access, foot_road_access, average_slope, mtb_rating, hike_rating, country, road_class, surface, smoothness
+
+  ##### Elevation #####
+  graph.elevation.provider: srtm
+  graph.elevation.cache_dir: data/elevation-cache
+  graph.elevation.dataaccess: RAM_STORE
+  graph.elevation.edge_smoothing: moving_average
+
+  ##### Import / storage #####
+  # Non-motorized routing: drop motorway/trunk during import for a smaller, faster graph.
+  import.osm.ignored_highways: motorway,trunk
+  graph.dataaccess.default_type: RAM_STORE
+  prepare.min_network_size: 200
+  prepare.subnetworks.threads: 1
+
+  ##### Routing limits #####
+  routing.snap_preventions_default: tunnel, bridge, ferry
+  # Sketch requests can carry many waypoints close together; keep this generous.
+  routing.non_ch.max_waypoint_distance: 1000000
+  routing.timeout_ms: 30000
+
+server:
+  application_connectors:
+    - type: http
+      port: 8989
+      bind_host: localhost
+      max_request_header_size: 50k
+  request_log:
+    appenders: []
+  admin_connectors:
+    - type: http
+      port: 8990
+      bind_host: localhost
+
+logging:
+  appenders:
+    - type: file
+      time_zone: UTC
+      current_log_filename: logs/graphhopper.log
+      log_format: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+      archive: true
+      archived_log_filename_pattern: ./logs/graphhopper-%d.log.gz
+      archived_file_count: 5
+      never_block: true
+    - type: console
+      time_zone: UTC
+      log_format: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"

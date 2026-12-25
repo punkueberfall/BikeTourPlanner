@@ -1,0 +1,14 @@
+# --- routing backend (large / generated) ---
+routing/vendor/
+routing/data/
+routing/logs/
+routing/*.zip
+
+# --- frontend ---
+web/node_modules/
+web/dist/
+
+# --- misc ---
+*.log
+.DS_Store
+Thumbs.db
