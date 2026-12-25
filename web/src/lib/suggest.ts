@@ -1,4 +1,4 @@
-import { AVOID_CLIMBS, AVOID_FLAT, rideType, waysOf, type Rule, type WaysId } from './rideTypes'
+import { AVOID_CLIMBS, AVOID_FLAT, rideType, waysOf, type Costs, type WaysId } from './rideTypes'
 import { fetchRoute, metres, RoutingError, type Point2, type Point3, type Route } from './routing'
 
 export type Shape = 'loop' | 'oneway' | 'return'
@@ -92,7 +92,7 @@ export function pickDiverse(found: Suggestion[], search: Search, count: number):
     return picked
 }
 
-function climbRules(search: Search): Rule[] {
+function climbCosts(search: Search): Costs[] {
     const [min, max] = search.ascend.map(metres => metres / middle(search.length))
     return min > 16 ? [AVOID_FLAT] : max < 7 ? [AVOID_CLIMBS] : []
 }
@@ -103,7 +103,7 @@ const DETOUR = 1.3
 
 /** Tries every direction, corrects each one towards the wanted length, and returns the best matches. Routes outside the limits only come when none fits. */
 export async function suggest(search: Search, signal?: AbortSignal): Promise<Suggestion[]> {
-    const extraRules = [...climbRules(search), ...waysOf(search.ways).rules]
+    const extraCosts = [...climbCosts(search), waysOf(search.ways).costs]
     const [min, max] = search.length
     // a wide range gets a shorter and a longer try in every direction
     const targets = max - min > middle(search.length) * 0.25 ? [min * 0.75 + max * 0.25, min * 0.25 + max * 0.75] : [middle(search.length)]
@@ -113,7 +113,7 @@ export async function suggest(search: Search, signal?: AbortSignal): Promise<Sug
         for (let round = 0; round < 3; round++) {
             const points = shapePoints(search.start, search.shape, size, heading, width)
             const route = await fetchRoute(
-                { points, typeId: search.typeId, flexible: search.shape === 'loop', extraRules },
+                { points, typeId: search.typeId, flexible: search.shape === 'loop', extraCosts },
                 signal,
             )
             const km = route.distance / 1000

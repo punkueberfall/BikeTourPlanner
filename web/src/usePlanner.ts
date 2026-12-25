@@ -1,7 +1,7 @@
 import simplify from '@turf/simplify'
 import { lineString } from '@turf/helpers'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchRoute, RoutingError, type Corridor, type Point2, type Point3, type Route } from './lib/routing'
+import { fetchRoute, RoutingError, type Point2, type Point3, type Route } from './lib/routing'
 import { planSketch, type Stroke } from './lib/sketch'
 import type { WaysId } from './lib/rideTypes'
 import { storedWays, type Tour } from './lib/store'
@@ -18,7 +18,6 @@ export interface Plan {
 
 export interface PlannerState extends Plan {
     route: Route | null
-    corridor: Corridor | null
     routing: boolean
     error: string
     offline: boolean
@@ -48,7 +47,6 @@ export function trackToStroke(coords: Point3[]): Stroke {
 export function usePlanner() {
     const [state, setState] = useState<PlannerState>(() => ({
         ...loadDraft(),
-        corridor: null,
         routing: false,
         error: '',
         offline: false,
@@ -79,10 +77,10 @@ export function usePlanner() {
             running.current?.abort()
             const { strokes, fidelity, ways, typeId } = latest.current
             const request = planSketch(strokes, fidelity, typeId, ways)
-            if (!request) return apply({ route: null, corridor: null, routing: false, error: '' })
+            if (!request) return apply({ route: null, routing: false, error: '' })
             const controller = new AbortController()
             running.current = controller
-            apply({ corridor: request.corridor?.area ?? null, routing: true, error: '' })
+            apply({ routing: true, error: '' })
             timer.current = window.setTimeout(async () => {
                 try {
                     const route = await fetchRoute(request, controller.signal)
@@ -127,7 +125,6 @@ export function usePlanner() {
             past: plan.strokes ? [...latest.current.past, latest.current.strokes] : latest.current.past,
             future: [],
             route,
-            corridor: null,
             routing: false,
             error: '',
             fit: latest.current.fit + 1,

@@ -2,7 +2,9 @@
 # Closing the window or Ctrl+C stops both servers.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$app = 'http://localhost:3000'
+# 3001, so that the BRouter version runs next to the GraphHopper one
+$env:PORT = if ($env:PORT) { $env:PORT } else { '3001' }
+$app = "http://localhost:$env:PORT"
 $log = Join-Path $PSScriptRoot 'routing/logs/start.log'
 
 function Test-Url($url) {
@@ -11,15 +13,15 @@ function Test-Url($url) {
 
 $routing = $null
 try {
-    if (Test-Url 'http://localhost:8989/health') {
+    if (Test-Url 'http://localhost:17777/robots.txt') {
         Write-Host 'Routing-Server: ist schon an'
     } else {
-        Write-Host 'Routing-Server startet (beim allerersten Mal ein paar Minuten) ' -NoNewline
+        Write-Host 'Routing-Server startet ' -NoNewline
         New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
         $serve = Join-Path $PSScriptRoot 'routing/serve.ps1'
         $routing = Start-Process powershell -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err" `
             -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$serve`""
-        while (-not (Test-Url 'http://localhost:8989/health')) {
+        while (-not (Test-Url 'http://localhost:17777/robots.txt')) {
             if ($routing.HasExited) {
                 Write-Host ''
                 Get-Content "$log.err", $log -Tail 8 | Write-Host
@@ -54,7 +56,7 @@ try {
     Write-Host "`nBikeTourPlanner: $app"
     Write-Host "Zum Beenden dieses Fenster schliessen.`n"
     node $vite preview --open --logLevel warn
-    if ($LASTEXITCODE) { throw 'Die App konnte nicht starten. Belegt ein anderes Programm Port 3000?' }
+    if ($LASTEXITCODE) { throw "Die App konnte nicht starten. Belegt ein anderes Programm Port ${env:PORT}?" }
 } catch {
     Write-Host $_ -ForegroundColor Red
     exit 1

@@ -2,18 +2,14 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
-// same-origin path to GraphHopper: no CORS, and the app works from any host name
+// same-origin path to BRouter: no CORS, and the app works from any host name
 const proxy = {
-    '/gh': {
-        target: process.env.GH_URL ?? 'http://localhost:8989',
-        changeOrigin: true,
-        rewrite: (path: string) => path.replace(/^\/gh/, ''),
-    },
+    '/brouter': { target: process.env.BROUTER_URL ?? 'http://localhost:17777', changeOrigin: true },
 }
 
 export default defineConfig({
-    server: { port: 3000, strictPort: true, proxy },
-    preview: { port: 3000, strictPort: true, proxy },
+    server: { port: Number(process.env.PORT ?? 3000), strictPort: true, proxy },
+    preview: { port: Number(process.env.PORT ?? 3000), strictPort: true, proxy },
     worker: { format: 'es' },
     // MapLibre alone is about 1 MB; it loads separately and is cached by the service worker
     build: { chunkSizeWarningLimit: 1200 },
@@ -48,7 +44,7 @@ export default defineConfig({
             workbox: {
                 globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
                 maximumFileSizeToCacheInBytes: 3_000_000,
-                navigateFallbackDenylist: [/^\/gh/],
+                navigateFallbackDenylist: [/^\/brouter/],
                 runtimeCaching: [
                     {
                         // map style, tiles, glyphs and hillshade that were viewed once stay available offline

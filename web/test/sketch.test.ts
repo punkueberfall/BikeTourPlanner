@@ -14,9 +14,8 @@ const tap = (lon: number, lat: number): Stroke => [[lon, lat]]
 describe('fidelityToParams', () => {
     it('gets stricter with fidelity and clamps', () => {
         const [loose, strict] = [fidelityToParams(0), fidelityToParams(100)]
-        expect(strict.corridorMeters).toBeLessThan(loose.corridorMeters)
-        expect(strict.outsidePenalty).toBeLessThan(loose.outsidePenalty)
-        expect(strict.waypointCount).toBeGreaterThan(loose.waypointCount)
+        expect(strict.waypointKm).toBeLessThan(loose.waypointKm)
+        expect(strict.minWaypoints).toBeGreaterThan(loose.minWaypoints)
         expect(fidelityToParams(-50)).toEqual(loose)
         expect(fidelityToParams(999)).toEqual(strict)
     })
@@ -28,19 +27,18 @@ describe('planSketch', () => {
         expect(planSketch([tap(15, 47)], 50, 'tour')).toBeNull()
         expect(planSketch([tap(15, 47), tap(15, 47)], 50, 'tour')).toBeNull()
     })
-    it('visits tapped places exactly, without a corridor', () => {
+    it('visits tapped places exactly', () => {
         const plan = planSketch([tap(15.4, 47), tap(15.5, 47.1)], 50, 'gravel')
         expect(plan).toMatchObject({ flexible: false, typeId: 'gravel' })
         expect(plan!.points).toEqual([[15.4, 47], [15.5, 47.1]] satisfies Point2[])
-        expect(plan!.corridor).toBeUndefined()
     })
-    it('samples a freehand line inside a corridor and keeps its ends', () => {
+    it('samples a freehand line as densely as the slider asks and keeps its ends', () => {
         const plan = planSketch([stroke], 60, 'tour')!
         expect(plan.points[0]).toEqual(stroke[0])
         expect(plan.points[plan.points.length - 1]).toEqual(stroke[4])
-        expect(plan.points).toHaveLength(fidelityToParams(60).waypointCount)
-        expect(plan.corridor!.area.geometry.type).toMatch(/Polygon/)
-        expect(plan.corridor!.area.id).toBe('corridor')
+        expect(planSketch([stroke], 0, 'tour')!.points).toHaveLength(4)
+        // the line is about 15 km long
+        expect(planSketch([stroke], 100, 'tour')!.points).toHaveLength(13)
     })
 })
 

@@ -1,36 +1,26 @@
-# Starts the local GraphHopper routing server on http://localhost:8989
-# First run imports the graph for the OSM extract set in config.yml (datareader.file)
-# and downloads SRTM elevation tiles - takes a while.
-# Subsequent runs load the cached graph from data/graph-cache and start in seconds.
+# Starts the local BRouter server on http://localhost:17777
+# Every tile in data/segments covers 5 x 5 degrees and is ready to use: more tiles, more world, no import.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 
 $java = Get-ChildItem -Path (Join-Path $root 'vendor') -Recurse -Filter 'java.exe' |
     Select-Object -First 1 -ExpandProperty FullName
-$jar = Get-ChildItem -Path (Join-Path $root 'vendor') -Filter 'graphhopper-web-*.jar' |
+$jar = Get-ChildItem -Path (Join-Path $root 'vendor') -Recurse -Filter 'brouter-*-all.jar' |
     Select-Object -First 1 -ExpandProperty FullName
 
 if (-not $java) { throw "portable JDK not found under routing/vendor" }
-if (-not $jar)  { throw "graphhopper-web-*.jar not found under routing/vendor" }
+if (-not $jar)  { throw "brouter-*-all.jar not found under routing/vendor" }
+if (-not (Test-Path (Join-Path $root 'data/segments/*.rd5'))) { throw "no .rd5 tiles in routing/data/segments" }
 
-# Check the OSM extract that config.yml actually reads, so this stays in sync when the region changes.
-$osmLine = Select-String -Path (Join-Path $root 'config.yml') -Pattern '^\s*datareader\.file:\s*(\S+)' |
-    Select-Object -First 1
-if (-not $osmLine) { throw "datareader.file not found in routing/config.yml" }
-$osmFile = $osmLine.Matches[0].Groups[1].Value
-if (-not (Test-Path (Join-Path $root $osmFile))) {
-    throw "routing/$osmFile (datareader.file in config.yml) missing - see README 'First-time setup'"
-}
+# the tag list belongs to the BRouter version and has to lie next to the profile
+Copy-Item (Join-Path (Split-Path $jar) 'profiles2/lookups.dat') (Join-Path $root 'profiles')
 
-$heap = if ($env:GH_HEAP) { $env:GH_HEAP } else { '6g' }
-Write-Host "java: $java"
-Write-Host "jar:  $jar"
-Write-Host "osm:  $osmFile"
-Write-Host "heap: -Xmx$heap"
-
+$heap = if ($env:BROUTER_HEAP) { $env:BROUTER_HEAP } else { '2g' }
 Push-Location $root
 try {
-    & $java "-Xmx$heap" '-Ddw.graphhopper.graph.location=data/graph-cache' -jar $jar server config.yml
+    # 64 requests at once: with fewer, BRouter stops the oldest one while a search is running
+    & $java "-Xmx$heap" '-DusePOSTRequests=true' '-DmaxRunningTime=60' '-DmemoryClass=64' -cp $jar `
+        btools.server.RouteServer data/segments profiles profiles 17777 64 127.0.0.1
 } finally {
     Pop-Location
 }

@@ -1,24 +1,28 @@
 # BikeTourPlanner
 
-![routing: GraphHopper 11](https://img.shields.io/badge/routing-GraphHopper%2011-1f6feb)
+![routing: BRouter 1.7](https://img.shields.io/badge/routing-BRouter%201.7-1f6feb)
 ![frontend: TypeScript + React](https://img.shields.io/badge/frontend-TypeScript%20%2B%20React-3178c6)
-![region: Graz / Styria](https://img.shields.io/badge/region-Graz%20%2F%20Styria-2e7d32)
+![region: worldwide](https://img.shields.io/badge/region-worldwide-2e7d32)
 ![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-green)
 
 Plan bike rides on your own machine: draw a rough line and get a real route, or name a length
 and some climbing and get suggestions. The app is an installable PWA with a German interface.
+
+> **This is the `brouter` branch, a test version.** It replaces GraphHopper with BRouter, so that it covers more than
+> one region. Street names in the list of points are gone, and climbing figures come out lower, because BRouter
+> filters out small bumps. The tested version for a NAS is on `main`.
 
 ![Planner: a freehand line across Graz, the route that follows it and its elevation profile](docs/planen.jpg)
 
 - **Seven ride types** (Tour, Schnell, Hügelig, Gravel, Kriterium, Zeitfahren, Genuss). Each one
   changes the routing, the ranking of suggestions and the time estimate.
 - **Draw it yourself**: freehand or tap by tap. Tap a point again to remove it, drag it to move it.
-  A slider decides between good roads and your line. Every point is listed with its street name.
+  A slider decides between good roads and your line. Every point is listed with its distance.
 - **Result at a glance**: map, elevation panorama, length, climbing, time and the share of gravel and
   cycleway on one screen, with saving and export right there. On a phone the settings slide up from the bottom.
 - **Find a route**: loop, there and back, or one way, with a lower and an upper limit for length and climbing.
 - **Choose the ways**: avoid busy roads, side roads only, as much cycleway as possible, or cycleways only.
-  This goes by road class and speed limit, because OpenStreetMap has no traffic counts. Where "only" is not
+  This goes by road class and the traffic estimate in the BRouter data. Where "only" is not
   possible, the app says how much it got.
 - **Profile page**: the route as a mountain panorama with numbered climbs, and the time for each
   climb at your FTP and weight.
@@ -38,20 +42,19 @@ and some climbing and get suggestions. The app is an installable PWA with a Germ
 ## Layout
 
 ```
-routing/        local GraphHopper server (portable JDK + JAR, Steiermark/Graz OSM extract)
+routing/        local BRouter server (portable JDK + JAR, map tiles) and its bike profile
 web/            the app (Vite, React, TypeScript, MapLibre)
-nas/            the same two parts as containers, for a NAS or any Docker host
+nas/            containers for a NAS, still the GraphHopper version
 Starten.cmd     starts everything on Windows
 ```
 
-Coverage is **Steiermark (Styria, Austria)**. To use a different region, drop another `.osm.pbf` in
-`routing/data/`, point `datareader.file` in `routing/config.yml` at it, delete
-`routing/data/graph-cache`, and restart `serve.ps1`.
-Whole-Austria extract: <https://download.geofabrik.de/europe/austria-latest.osm.pbf>.
+Coverage is whatever tiles are in `routing/data/segments/`. Each `.rd5` file covers 5 x 5 degrees and is named after its
+south-west corner: `E15_N45` reaches from 15 to 20 degrees east and 45 to 50 north. To add a region, download its tiles from
+<https://brouter.de/brouter/segments4/>; there is no import. Europe takes about 3 GB, the whole world 9.4 GB.
 
 ## Prerequisites
 
-- Windows, **Node 20+**, ~2 GB free disk, ~6 GB free RAM for the one-time graph import.
+- Windows, **Node 20+**, ~1 GB free disk plus the map tiles, ~2 GB free RAM.
 - No Docker, no admin rights, no JDK on PATH needed on the PC: a portable Temurin JDK 21 is
   downloaded into `routing/vendor/` by the setup below.
 
@@ -61,15 +64,18 @@ Everything large is git-ignored (`routing/vendor/`, `routing/data/`, `web/node_m
 so a fresh clone needs these downloads:
 
 ```powershell
-# 1. portable Java + GraphHopper server jar  -> routing/vendor/
+# 1. portable Java + BRouter  -> routing/vendor/
 mkdir routing/vendor
 Invoke-WebRequest "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_x64_windows_hotspot_21.0.12.1_1.zip" -OutFile routing/vendor/jdk.zip
 Expand-Archive routing/vendor/jdk.zip -DestinationPath routing/vendor; Remove-Item routing/vendor/jdk.zip
-Invoke-WebRequest "https://repo1.maven.org/maven2/com/graphhopper/graphhopper-web/11.0/graphhopper-web-11.0.jar" -OutFile routing/vendor/graphhopper-web-11.0.jar
+Invoke-WebRequest "https://github.com/abrensch/brouter/releases/download/v1.7.11/brouter-1.7.11.zip" -OutFile routing/vendor/brouter.zip
+Expand-Archive routing/vendor/brouter.zip -DestinationPath routing/vendor; Remove-Item routing/vendor/brouter.zip
 
-# 2. Steiermark (Graz) OSM extract  -> routing/data/
-mkdir routing/data
-Invoke-WebRequest "http://download.openstreetmap.fr/extracts/europe/austria/steiermark.osm.pbf" -OutFile routing/data/steiermark.osm.pbf
+# 2. map tiles  -> routing/data/segments/, here Austria (320 MB)
+mkdir routing/data/segments
+foreach ($tile in 'E10_N45', 'E15_N45') {
+    Invoke-WebRequest "https://brouter.de/brouter/segments4/$tile.rd5" -OutFile "routing/data/segments/$tile.rd5"
+}
 
 # 3. frontend deps
 cd web; npm install; cd ..
@@ -78,16 +84,14 @@ cd web; npm install; cd ..
 ## Run
 
 Double-click **`Starten.cmd`**. It starts both servers in one window and opens the app; closing the window stops everything.
-The very first start imports the map and takes a few minutes, later ones about ten seconds.
+This version runs on port 3001, next to the one from `main` on port 3000. Tours do not carry over by themselves: use **Backup**.
 
 To run the parts separately, for example during development:
 
 ```powershell
-# terminal 1 - routing engine on http://localhost:8989
+# terminal 1 - routing engine on http://localhost:17777
 cd routing
 ./serve.ps1
-#   first run: imports the graph + downloads SRTM elevation tiles (a few minutes)
-#   later runs: loads data/graph-cache and is ready in seconds
 
 # terminal 2 - the app on http://localhost:3000
 cd web
@@ -96,38 +100,10 @@ npm run preview
 ```
 
 Use `npm run dev` instead for development with live reload; the service worker only exists in the build.
+
 ## Run it on a NAS
 
-`nas/` runs the app in two containers: GraphHopper and nginx. They need about 1.2 GB RAM and less than 1 GB of disk.
-The map import happens on the PC, so start the app there once before. Then pack one folder:
-
-```powershell
-cd web; npm run build; cd ..
-$out = "$env:TEMP\biketourplanner"
-Remove-Item $out -Recurse -ErrorAction Ignore
-mkdir $out\routing\data, $out\routing\logs
-Copy-Item nas\* $out
-Copy-Item web\dist $out\web -Recurse
-Copy-Item routing\config.yml, routing\custom_models $out\routing -Recurse
-Copy-Item routing\vendor\graphhopper-web-11.0.jar $out\routing\graphhopper.jar
-Copy-Item routing\data\graph-cache $out\routing\data -Recurse
-```
-
-Copy that folder to the NAS and run this in it:
-
-```sh
-sudo sh start.sh
-```
-
-The script copies the files to `/volume1/docker/biketourplanner`, starts the containers and waits until the
-app answers on port **8787**. Portainer and Container Manager then list them as `biketourplanner`. For an update,
-pack and copy again and run the same command. Another place or port:
-`sudo BIKETOUR_DIR=/path BIKETOUR_PORT=9000 sh start.sh`.
-
-Browsers only install the app and only give it your location over HTTPS (or on `localhost`). A Cloudflare tunnel
-does that without opening a port on your router: add a published application that points to
-`http://<nas>:8787`. **The app has no login**, so first create a Cloudflare Access application for that hostname
-with a policy for your own email address. When that login expires, the app sends you back to it.
+Not with this branch yet. `nas/` still belongs to the GraphHopper version, see the README on `main`.
 
 ## Your data
 
@@ -148,9 +124,9 @@ npm run screenshots       # walks through the app and regenerates docs/*.jpg
 
 ## How it routes
 
-A freehand line is simplified and sampled into waypoints, and a corridor around it goes to
-GraphHopper as a custom-model `area` whose outside is less attractive. Waypoints that would cause a
-dead-end detour are moved back to the junction. Suggestions try 12 directions with round and narrow
+A freehand line is simplified and sampled into waypoints: the closer the slider is to your line, the more of them. BRouter
+cuts dead-end detours to them, and the app leaves out waypoints that cannot be reached. `routing/profiles/ride.brf` is the only
+profile; the app sends the cost factors of the ride type and the way preference with every request. Suggestions try 12 directions with round and narrow
 shapes, correct each towards the wanted length, and rank them by length, climbing, how much is
 ridden twice, and what the ride type asks for.
 
