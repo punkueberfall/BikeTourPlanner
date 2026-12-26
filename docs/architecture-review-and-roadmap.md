@@ -1,12 +1,12 @@
 # BikeTourPlanner — Architecture Review & Cycling Roadmap
 
-> **Audit Date:** 2026-12-26 · **Baseline Branch / Commit:** `brouter` (`9667dec`) · **Test Suite:** 5 unit files / 38 tests passing (+ 19 live integration tests, Vitest 5.1.2) · **Build:** `tsc --noEmit` + Vite 8.4.6 clean (PWA precache 2,024 KiB)
+> **Audit Date:** 2026-12-26 · **Baseline Branch / Commit:** `main` (`b38ecaa` / BRouter `9667dec`) · **Test Suite:** 5 unit files / 38 tests passing (+ 19 live integration tests, Vitest 5.1.2) · **Build:** `tsc --noEmit` + Vite 8.4.6 clean (PWA precache 2,024 KiB)
 
 ---
 
 ## 1. System Architecture Assessment
 
-BikeTourPlanner (`brouter` branch) uses a clean client-heavy PWA architecture backed by a stateless local/NAS **BRouter 1.7.11** routing engine, with strict separation between pure TypeScript domain modules (`web/src/lib/`) and React UI (`web/src/ui/`). *(The `main` branch keeps the earlier GraphHopper 11 version runnable side by side on separate ports.)*
+BikeTourPlanner (`main`) uses a clean client-heavy PWA architecture backed by a stateless local/NAS **BRouter 1.7.11** routing engine, with strict separation between pure TypeScript domain modules (`web/src/lib/`) and React UI (`web/src/ui/`). *(The `graphhopper` branch keeps the earlier GraphHopper 11 version runnable side by side on separate ports.)*
 
 ```mermaid
 flowchart LR
@@ -51,7 +51,7 @@ flowchart LR
   UI --> MapTiles
 ```
 
-### Codebase Footprint (Verified on `brouter`)
+### Codebase Footprint (Verified on `main`)
 - **Total TypeScript/TSX (`web/src/`):** ~2,780 LOC across 19 source files + **1,630 LOC** stylesheet (`styles.css`) + **118 LOC** BRouter profile (`routing/profiles/ride.brf`).
 - **Largest files:** `styles.css` (1,630), `Planner.tsx` (596), `MapView.tsx` (420), `Analytics.tsx` (376), `App.tsx` (295), `routing.ts` (231), `RouteHero.tsx` (230).
 - **Production bundle (`vite build`):**

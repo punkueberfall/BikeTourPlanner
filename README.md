@@ -8,7 +8,7 @@
 
 **Free, privacy-first, open-source self-hosted bike route planner** — draw a rough line and get a real cycling route, or set distance and climbing limits to discover routes in every direction, complete with an interactive elevation panorama, FTP-based climb times, tour history, yearly statistics, and an installable offline-ready PWA (German UI).
 
-> **Branch note (`brouter`):** This branch replaces GraphHopper with **BRouter 1.7.11** for worldwide multi-region `.rd5` tile coverage (no import step, direct Portainer Git build). Street names in the point list are omitted (BRouter `.rd5` tiles do not store them) and climbing totals filter out small bumps. The `main` branch still runs the GraphHopper 11 version side by side on separate ports.
+> **Routing Engine:** `main` runs **BRouter 1.7.11** with worldwide 5×5° `.rd5` tiles (zero graph import, direct Portainer Git build). The earlier **GraphHopper 11** version (single-region Steiermark with street names in the point list) is preserved on the [`graphhopper` branch](https://github.com/punkueberfall/BikeTourPlanner/tree/graphhopper) and can still run side by side on separate ports.
 
 > **English summary below** · [Zur deutschen Anleitung springen](#-deutsch--funktionen--self-hosting) · [Roadmap & History](docs/ROADMAP.md) · [Architecture Review](docs/architecture-review-and-roadmap.md) · [Wiki](https://github.com/punkueberfall/BikeTourPlanner/wiki)
 
@@ -72,7 +72,7 @@ cd web; npm install; cd ..
 
 ### Option A — 1-Click Local Start (Windows)
 
-Double-click **`Starten.cmd`**. It starts BRouter on `http://localhost:17777`, builds the frontend, launches the preview server on `http://localhost:3001` (side by side with `main` on port `3000`), and opens the browser. Closing the window stops both servers.
+Double-click **`Starten.cmd`**. It starts BRouter on `http://localhost:17777`, builds the frontend, launches the preview server on `http://localhost:3001` (so it can also run alongside the `graphhopper` branch on port `3000`), and opens the browser. Closing the window stops both servers.
 
 ### Option B — Separate Development Servers
 
@@ -92,8 +92,8 @@ npm run dev
 `nas/` builds **BRouter 1.7.11** (`eclipse-temurin:21-jre-jammy`, ~1 GB heap) and **nginx** (`nginx:stable-alpine`) directly from GitHub via [`nas/Dockerfile`](nas/Dockerfile) — nothing needs to be copied manually to the NAS:
 
 1. In Portainer: **Stacks → Add stack**, name `biketourplanner-brouter`, build method **Repository**.
-2. Repository URL: `https://github.com/punkueberfall/BikeTourPlanner`, reference `refs/heads/brouter`, compose path `nas/docker-compose.yml`.
-3. **Deploy the stack.** Available on port **`8788`** (side by side with `main` on `8787`).
+2. Repository URL: `https://github.com/punkueberfall/BikeTourPlanner`, reference `refs/heads/main`, compose path `nas/docker-compose.yml`.
+3. **Deploy the stack.** Available on port **`8788`** (side by side with the `graphhopper` branch on `8787`).
 
 On first boot, `nas/routing.sh` downloads the configured `TILES` (1.5 GB default covering Western/Central Europe + Taiwan) into the persistent `tiles` volume in the background — each region works as soon as its tile finishes downloading. Update anytime via **Pull and redeploy** (tiles persist).
 
@@ -109,7 +109,7 @@ docker compose -f nas/docker-compose.yml up -d --build
 
 ## 🇩🇪 Deutsch — Funktionen & Self-Hosting
 
-Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbst-Hosten** — auf diesem Branch mit lokalem **BRouter 1.7.11** für beliebige Regionen weltweit ohne Karten-Import, Freihand-Skizzenrouting, automatischer Routensuche nach Distanz & Höhenmetern, interaktivem Höhenpanorama, FTP-Fahrzeitmodell und installierbarer PWA.
+Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbst-Hosten** — auf `main` mit lokalem **BRouter 1.7.11** für beliebige Regionen weltweit ohne Karten-Import, Freihand-Skizzenrouting, automatischer Routensuche nach Distanz & Höhenmetern, interaktivem Höhenpanorama, FTP-Fahrzeitmodell und installierbarer PWA. *(Die frühere GraphHopper-11-Version liegt unverändert auf dem [`graphhopper`-Branch](https://github.com/punkueberfall/BikeTourPlanner/tree/graphhopper).)*
 
 > **Self-Host First:** Routing läuft komplett auf deinem PC oder NAS (Portainer/Docker Compose), gespeicherte Touren liegen lokal in der Browser-IndexedDB (inkl. JSON-Backup). Ohne Routing-Server funktionieren gespeicherte Touren, Höhenprofile, Statistik und GPX-Export weiterhin offline.
 
