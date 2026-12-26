@@ -104,30 +104,21 @@ Use `npm run dev` instead for development with live reload; the service worker o
 ## Run it on a NAS
 
 `nas/` runs the app in two containers: BRouter and nginx. They need up to 1.6 GB RAM, and disk space for the map tiles.
-Pack one folder on the PC:
+Portainer builds them straight from this repository, nothing has to be copied to the NAS:
 
-```powershell
-cd web; npm run build; cd ..
-$out = "$env:TEMP\biketourplanner"
-Remove-Item $out -Recurse -ErrorAction Ignore
-mkdir $out\routing\profiles
-Copy-Item nas\* $out
-Copy-Item web\dist $out\web -Recurse
-Copy-Item routing\profiles\ride.brf, routing\vendor\brouter-1.7.11\profiles2\lookups.dat $out\routing\profiles
-Copy-Item routing\vendor\brouter-1.7.11\brouter-1.7.11-all.jar $out\routing\brouter.jar
-Copy-Item routing\data\segments $out\routing -Recurse
-```
+1. **Stacks > Add stack**, name `biketourplanner-brouter`, build method **Repository**
+2. Repository URL `https://github.com/punkueberfall/BikeTourPlanner`, reference `refs/heads/brouter`,
+   compose path `nas/docker-compose.yml`
+3. **Deploy the stack**. The app answers on port **8788**, next to the version from `main`.
 
-Copy that folder to the NAS and run this in it:
+The first start loads the map tiles into a volume, 1.5 GB by default; each region works as soon as its tile is there.
+The log of `biketourplanner-brouter-routing` shows the progress.
 
-```sh
-sudo sh start.sh
-```
+- **Update**: open the stack and press **Pull and redeploy**. The tiles stay.
+- **Settings** are environment variables of the stack: `TILES` (names of the map tiles, separated by spaces),
+  `BIKETOUR_PORT` and `MAX_SECONDS` (time limit per route, 20).
 
-The script copies the files to `/volume1/docker/biketourplanner-brouter`, starts the containers and waits until the
-app answers on port **8788**. Portainer and Container Manager then list them as `biketourplanner-brouter`, next to the version from `main`. For an update,
-pack and copy again and run the same command. Another place or port:
-`sudo BIKETOUR_DIR=/path BIKETOUR_PORT=9000 sh start.sh`.
+Without Portainer, `docker compose -f nas/docker-compose.yml up -d --build` in a clone does the same.
 
 Browsers only install the app and only give it your location over HTTPS (or on `localhost`). A Cloudflare tunnel
 does that without opening a port on your router: add a published application that points to
