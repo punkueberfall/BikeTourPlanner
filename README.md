@@ -1,153 +1,197 @@
-# BikeTourPlanner
+# 🚴 BikeTourPlanner
 
-![routing: BRouter 1.7](https://img.shields.io/badge/routing-BRouter%201.7-1f6feb)
-![frontend: TypeScript + React](https://img.shields.io/badge/frontend-TypeScript%20%2B%20React-3178c6)
-![region: worldwide](https://img.shields.io/badge/region-worldwide-2e7d32)
-![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-green)
+[![Routing: BRouter 1.7](https://img.shields.io/badge/Routing-BRouter%201.7-1f6feb.svg)](routing/profiles/ride.brf)
+[![Frontend: TypeScript + React](https://img.shields.io/badge/Frontend-TypeScript%20%2B%20React-3178c6.svg)](web/package.json)
+[![Region: Worldwide (.rd5)](https://img.shields.io/badge/Region-Worldwide%20(.rd5)-2e7d32.svg)](#-quick-start--self-hosting)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+[![Self-Hosted](https://img.shields.io/badge/Self--Hosted-Windows%20%7C%20Docker%20NAS-10b981.svg)](#-quick-start--self-hosting)
 
-Plan bike rides on your own machine: draw a rough line and get a real route, or name a length
-and some climbing and get suggestions. The app is an installable PWA with a German interface.
+**Free, privacy-first, open-source self-hosted bike route planner** — draw a rough line and get a real cycling route, or set distance and climbing limits to discover routes in every direction, complete with an interactive elevation panorama, FTP-based climb times, tour history, yearly statistics, and an installable offline-ready PWA (German UI).
 
-> **This is the `brouter` branch, a test version.** It replaces GraphHopper with BRouter, so that it covers more than
-> one region. Street names in the list of points are gone, and climbing figures come out lower, because BRouter
-> filters out small bumps. The version on `main` still uses GraphHopper.
+> **Branch note (`brouter`):** This branch replaces GraphHopper with **BRouter 1.7.11** for worldwide multi-region `.rd5` tile coverage (no import step, direct Portainer Git build). Street names in the point list are omitted (BRouter `.rd5` tiles do not store them) and climbing totals filter out small bumps. The `main` branch still runs the GraphHopper 11 version side by side on separate ports.
 
-![Planner: a freehand line across Graz, the route that follows it and its elevation profile](docs/planen.jpg)
+> **English summary below** · [Zur deutschen Anleitung springen](#-deutsch--funktionen--self-hosting) · [Roadmap & History](docs/ROADMAP.md) · [Architecture Review](docs/architecture-review-and-roadmap.md) · [Wiki](https://github.com/punkueberfall/BikeTourPlanner/wiki)
 
-- **Seven ride types** (Tour, Schnell, Hügelig, Gravel, Kriterium, Zeitfahren, Genuss). Each one
-  changes the routing, the ranking of suggestions and the time estimate.
-- **Draw it yourself**: freehand or tap by tap. Tap a point again to remove it, drag it to move it.
-  A slider decides between good roads and your line. Every point is listed with its distance.
-- **Result at a glance**: map, elevation panorama, length, climbing, time and the share of gravel and
-  cycleway on one screen, with saving and export right there. On a phone the settings slide up from the bottom.
-- **Find a route**: loop, there and back, or one way, with a lower and an upper limit for length and climbing.
-- **Choose the ways**: avoid busy roads, side roads only, as much cycleway as possible, or cycleways only.
-  This goes by road class and the traffic estimate in the BRouter data. Where "only" is not
-  possible, the app says how much it got.
-- **Profile page**: the route as a mountain panorama with numbered climbs, and the time for each
-  climb at your FTP and weight.
-- **Tours and statistics**: save, mark as ridden, import GPX, back up. Kilometres and climbing per
-  month, against last year, per ride type and surface.
-- **Export**: GPX download, the share sheet of the device, and shortcuts to the import pages of
-  Komoot and Garmin Connect. Neither offers an open upload API, so the file is handed over there.
+---
 
-| Suggestions | Profile |
-|---|---|
-| ![Four gravel loops on the map](docs/finden.jpg) | ![Elevation panorama with climbs](docs/profil.jpg) |
+## Screenshots
 
-| Statistics | Phone |
-|---|---|
-| ![Running total of the year](docs/statistik.jpg) | <img src="docs/mobil.jpg" alt="Planner on a phone" width="260"> |
+![BikeTourPlanner — Freehand line across Graz, routed bike track and elevation panorama](docs/planen.jpg)
 
-## Layout
+| Route Suggestions (Gravel Loops) | Elevation Panorama & Climb Analysis |
+| :---: | :---: |
+| ![Four gravel loop suggestions ranked on the map](docs/finden.jpg) | ![Elevation panorama with numbered climbs and FTP riding times](docs/profil.jpg) |
 
-```
-routing/        local BRouter server (portable JDK + JAR, map tiles) and its bike profile
-web/            the app (Vite, React, TypeScript, MapLibre)
-nas/            the same two parts as containers, for a NAS or any Docker host
-Starten.cmd     starts everything on Windows
-```
+| Yearly Cycling Statistics | Mobile PWA (Bottom-Sheet Planner) |
+| :---: | :---: |
+| ![Running yearly total compared against last year](docs/statistik.jpg) | <img src="docs/mobil.jpg" alt="Planner on a smartphone" width="260"> |
 
-Coverage is whatever tiles are in `routing/data/segments/`. Each `.rd5` file covers 5 x 5 degrees and is named after its
-south-west corner: `E15_N45` reaches from 15 to 20 degrees east and 45 to 50 north. To add a region, download its tiles from
-<https://brouter.de/brouter/segments4/>; there is no import. Europe takes about 3 GB, the whole world 9.4 GB.
+---
 
-## Prerequisites
+## Why BikeTourPlanner?
 
-- Windows, **Node 20+**, ~1 GB free disk plus the map tiles, ~2 GB free RAM.
-- No Docker, no admin rights, no JDK on PATH needed on the PC: a portable Temurin JDK 21 is
-  downloaded into `routing/vendor/` by the setup below.
+- **100% Self-Hosted & Worldwide Coverage:** Runs locally on your PC or on your NAS via Portainer/Docker Compose — drop in any 5×5° BRouter `.rd5` tiles with zero graph import step (Europe ~3 GB, world ~9.4 GB). Saved tours live in browser IndexedDB with full JSON backup & restore.
+- **Sketch-to-Route & Tap-to-Route:** Draw freehand with mouse, pen, or one finger (two fingers pan/zoom), or tap exact waypoints. Drag points to adjust, tap again to remove, and tune a single **fidelity slider** between good roads and hugging your line — BRouter automatically prunes dead-end detours (`correctMisplacedViaPoints`) and unreachable via points are skipped.
+- **Smart Route Discovery:** Generate **Loop**, **Out & Back**, or **One-Way** suggestions across 12 compass headings and round/narrow ellipse shapes, automatically length-corrected and ranked by distance, climbing, retraced overlap, and ride-type fit.
+- **7 Ride Types & 5 Way Preferences:** *Tour, Schnell, Hügelig, Gravel, Kriterium, Zeitfahren, Genuss* — each overrides cost factors on the single BRouter profile [`routing/profiles/ride.brf`](routing/profiles/ride.brf). Combine with way filters (*avoid busy roads* using road class + BRouter traffic estimates, *side roads only*, *max cycleway*, *cycleways only*) with honest percentage reporting.
+- **Elevation Panorama & Physics Time Model:** Interactive ridge panorama with numbered climbs (≥ 50 m gain, ≥ 3 % grade), live rider scrub synced to the map (incl. 3D Tilezen relief), and power-balance riding times from your **FTP** and **weight** (gravity, rolling resistance, aerodynamic drag).
+- **Tours, Statistics & Export:** Log rides, import recorded GPX tracks, compare year-to-date kilometres and elevation against last year, and export via GPX download, Web Share Sheet, or one-click handoff to **Komoot** and **Garmin Connect**.
+- **Offline-Ready PWA:** Saved tours, elevation profiles, statistics, and GPX export continue working without the routing server, and visited map/terrain tiles stay cached.
 
-## First-time setup
+---
 
-Everything large is git-ignored (`routing/vendor/`, `routing/data/`, `web/node_modules/`),
-so a fresh clone needs these downloads:
+## Quick Start & Self-Hosting
+
+### Prerequisites (Local PC)
+
+- Windows, **Node 20+**, ~1 GB free disk plus `.rd5` map tiles, ~2 GB free RAM.
+- No Docker, no admin rights, and no global JDK required on Windows — a portable Temurin JDK 21 lives in `routing/vendor/`.
+
+### First-Time Setup (Downloads)
+
+Large binaries and map tiles are git-ignored (`routing/vendor/`, `routing/data/`, `web/node_modules/`):
 
 ```powershell
-# 1. portable Java + BRouter  -> routing/vendor/
+# 1. Portable Temurin JDK 21 + BRouter 1.7.11 -> routing/vendor/
 mkdir routing/vendor
 Invoke-WebRequest "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_x64_windows_hotspot_21.0.12.1_1.zip" -OutFile routing/vendor/jdk.zip
 Expand-Archive routing/vendor/jdk.zip -DestinationPath routing/vendor; Remove-Item routing/vendor/jdk.zip
 Invoke-WebRequest "https://github.com/abrensch/brouter/releases/download/v1.7.11/brouter-1.7.11.zip" -OutFile routing/vendor/brouter.zip
 Expand-Archive routing/vendor/brouter.zip -DestinationPath routing/vendor; Remove-Item routing/vendor/brouter.zip
 
-# 2. map tiles  -> routing/data/segments/, here Austria (320 MB)
+# 2. Map tiles -> routing/data/segments/ (example: Austria, ~320 MB, no import needed)
 mkdir routing/data/segments
 foreach ($tile in 'E10_N45', 'E15_N45') {
     Invoke-WebRequest "https://brouter.de/brouter/segments4/$tile.rd5" -OutFile "routing/data/segments/$tile.rd5"
 }
 
-# 3. frontend deps
+# 3. Frontend dependencies
 cd web; npm install; cd ..
 ```
 
-## Run
+### Option A — 1-Click Local Start (Windows)
 
-Double-click **`Starten.cmd`**. It starts both servers in one window and opens the app; closing the window stops everything.
-This version runs on port 3001, next to the one from `main` on port 3000. Tours do not carry over by themselves: use **Backup**.
+Double-click **`Starten.cmd`**. It starts BRouter on `http://localhost:17777`, builds the frontend, launches the preview server on `http://localhost:3001` (side by side with `main` on port `3000`), and opens the browser. Closing the window stops both servers.
 
-To run the parts separately, for example during development:
+### Option B — Separate Development Servers
 
 ```powershell
-# terminal 1 - routing engine on http://localhost:17777
+# Terminal 1 — BRouter engine on http://localhost:17777
 cd routing
 ./serve.ps1
 
-# terminal 2 - the app on http://localhost:3000
+# Terminal 2 — Vite dev server (live reload) or preview (with PWA Service Worker)
 cd web
-npm run build
-npm run preview
+npm run dev
+# or: npm run build; npm run preview
 ```
 
-Use `npm run dev` instead for development with live reload; the service worker only exists in the build.
+### Option C — Docker Compose / Portainer / NAS (Direct Repo Build)
 
-## Run it on a NAS
+`nas/` builds **BRouter 1.7.11** (`eclipse-temurin:21-jre-jammy`, ~1 GB heap) and **nginx** (`nginx:stable-alpine`) directly from GitHub via [`nas/Dockerfile`](nas/Dockerfile) — nothing needs to be copied manually to the NAS:
 
-`nas/` runs the app in two containers: BRouter and nginx. They need up to 1.6 GB RAM, and disk space for the map tiles.
-Portainer builds them straight from this repository, nothing has to be copied to the NAS:
+1. In Portainer: **Stacks → Add stack**, name `biketourplanner-brouter`, build method **Repository**.
+2. Repository URL: `https://github.com/punkueberfall/BikeTourPlanner`, reference `refs/heads/brouter`, compose path `nas/docker-compose.yml`.
+3. **Deploy the stack.** Available on port **`8788`** (side by side with `main` on `8787`).
 
-1. **Stacks > Add stack**, name `biketourplanner-brouter`, build method **Repository**
-2. Repository URL `https://github.com/punkueberfall/BikeTourPlanner`, reference `refs/heads/brouter`,
-   compose path `nas/docker-compose.yml`
-3. **Deploy the stack**. The app answers on port **8788**, next to the version from `main`.
+On first boot, `nas/routing.sh` downloads the configured `TILES` (1.5 GB default covering Western/Central Europe + Taiwan) into the persistent `tiles` volume in the background — each region works as soon as its tile finishes downloading. Update anytime via **Pull and redeploy** (tiles persist).
 
-The first start loads the map tiles into a volume, 1.5 GB by default; each region works as soon as its tile is there.
-The log of `biketourplanner-brouter-routing` shows the progress.
+Without Portainer:
 
-- **Update**: open the stack and press **Pull and redeploy**. The tiles stay.
-- **Settings** are environment variables of the stack: `TILES` (names of the map tiles, separated by spaces),
-  `BIKETOUR_PORT` and `MAX_SECONDS` (time limit per route, 20).
+```sh
+docker compose -f nas/docker-compose.yml up -d --build
+```
 
-Without Portainer, `docker compose -f nas/docker-compose.yml up -d --build` in a clone does the same.
+> **Tip (HTTPS & Access Protection):** PWA installation and Geolocation require HTTPS (or `localhost`). Put your NAS behind a **Cloudflare Tunnel** pointing to `http://<nas>:8788` and protect the hostname with **Cloudflare Zero Trust Access** (free up to 50 users). The app has no built-in login; when an Access session expires, it redirects cleanly through `/brouter/login` while keeping your current draft.
 
-Browsers only install the app and only give it your location over HTTPS (or on `localhost`). A Cloudflare tunnel
-does that without opening a port on your router: add a published application that points to
-`http://<nas>:8788`. **The app has no login**, so first create a Cloudflare Access application for that hostname
-with a policy for your own email address. When that login expires, the app sends you back to it.
+---
 
-## Your data
+## 🇩🇪 Deutsch — Funktionen & Self-Hosting
 
-Tours are stored in the browser (IndexedDB), not on a server. Use **Backup** on the tours page to
-move them. Without the routing server, saved tours, profiles, statistics and export keep working.
+Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbst-Hosten** — auf diesem Branch mit lokalem **BRouter 1.7.11** für beliebige Regionen weltweit ohne Karten-Import, Freihand-Skizzenrouting, automatischer Routensuche nach Distanz & Höhenmetern, interaktivem Höhenpanorama, FTP-Fahrzeitmodell und installierbarer PWA.
 
-## Test
+> **Self-Host First:** Routing läuft komplett auf deinem PC oder NAS (Portainer/Docker Compose), gespeicherte Touren liegen lokal in der Browser-IndexedDB (inkl. JSON-Backup). Ohne Routing-Server funktionieren gespeicherte Touren, Höhenprofile, Statistik und GPX-Export weiterhin offline.
+
+### Highlights
+
+- **Weltweite `.rd5`-Kacheln ohne Import:** Jede Kachel deckt 5×5° ab (benannt nach der Südwest-Ecke, z. B. `E15_N45` für die Steiermark). Neue Regionen einfach von [brouter.de/brouter/segments4/](https://brouter.de/brouter/segments4/) laden bzw. über `TILES` in Portainer eintragen — kein stundenlanger Import, kein Neustart nötig.
+- **7 Fahrtypen & 5 Wege-Profile:** *Tour, Schnell, Hügelig, Gravel, Kriterium, Zeitfahren, Genuss* kombiniert mit *Viel befahrene Straßen meiden* (inkl. BRouter-Verkehrsschätzung), *Nur Nebenstraßen*, *So viel Radweg wie möglich* oder *Nur Radweg* (inkl. ehrlicher Prozentangabe).
+- **Selbst zeichnen oder tippen:** Freihand-Skizze per Maus, Stift oder Finger (zwei Finger verschieben/zoomen die Karte) oder exakte Wegpunkte. Ein einziger Regler steuert zwischen guten Straßen und genauer Linienfolge; Sackgassen-Abstecher werden automatisch abgeschnitten.
+- **Strecke finden:** Rundkurs, Hin & zurück oder Nur hin mit Unter- und Obergrenze für Länge und Höhenmeter; sucht in 12 Himmelsrichtungen (runde & schmale Schleifen), korrigiert die Distanz und liefert bis zu 4 abwechslungsreiche Vorschläge.
+- **Höhenpanorama & Anstiege:** Interaktives Bergpanorama mit nummerierten Anstiegen (≥ 50 Hm, ≥ 3 % Schnitt), abfahrbarem Fahrer-Marker und physikalischer Fahrzeitschätzung aus deiner **FTP** und deinem **Gewicht**.
+- **Touren, Statistik & Export:** Touren speichern, als gefahren markieren, GPX importieren, Jahresverlauf gegen das Vorjahr vergleichen, als GPX teilen oder direkt an **Komoot** und **Garmin Connect** übergeben.
+
+### Tests & Checks lokal ausführen
 
 ```powershell
 cd web
-npm test                  # unit tests
-npm run test:live         # sketches and suggestions against the running routing server
-npm run check             # app in headless Chrome: GPX, undo, offline, install, phone
-npm run screenshots       # walks through the app and regenerates docs/*.jpg
+npm test                  # 38 Unit-Tests (Vitest)
+npm run build             # TypeScript-Check + Produktions-Build + PWA Service Worker
+npm run test:live         # 19 Live-Routing-Tests gegen laufenden BRouter-Server
+npm run check             # Headless-Chrome-E2E: GPX, Undo, Offline, Install, Touch
+npm run screenshots       # Erzeugt docs/*.jpg neu (benötigt Server + Preview + Chrome)
 ```
 
-`check` and `screenshots` need the routing server and the preview, and an installed Chrome.
+---
 
-## How it routes
+## Architecture & How It Routes
 
-A freehand line is simplified and sampled into waypoints: the closer the slider is to your line, the more of them. BRouter
-cuts dead-end detours to them, and the app leaves out waypoints that cannot be reached. `routing/profiles/ride.brf` is the only
-profile; the app sends the cost factors of the ride type and the way preference with every request. Suggestions try 12 directions with round and narrow
-shapes, correct each towards the wanted length, and rank them by length, climbing, how much is
-ridden twice, and what the ride type asks for.
+```text
+routing/        Local BRouter 1.7.11 server (portable JDK + JAR, .rd5 tiles) & profiles/ride.brf
+web/            Vite 8 + React 19 + TypeScript + MapLibre GL + vite-plugin-pwa
+nas/            Multi-stage Dockerfile (web + routing), docker-compose.yml, nginx.conf, routing.sh
+docs/           Screenshots, Roadmap, Architecture Review & UI Design Review
+Starten.cmd     1-click Windows launcher (start.ps1)
+```
 
-Riding times are estimates from FTP, weight, grade, rolling and air resistance, without wind or breaks.
+- **Sketch-to-Route (`web/src/lib/sketch.ts` & `routing.ts`):** Freehand strokes are simplified and sampled into waypoints whose density is controlled by the fidelity slider (`6 km` down to `1.3 km` spacing). BRouter prunes dead-end detours (`correctMisplacedViaPoints=1`) and `fetchRoute()` strips unreachable/island interior waypoints automatically.
+- **Single Tunable Profile (`routing/profiles/ride.brf`):** Every request overrides cost multipliers via `profile:<name>=<value>` (`Costs` in `rideTypes.ts`) without requiring multiple `.brf` profiles.
+- **Route Discovery (`web/src/lib/suggest.ts`):** Probes 12 compass headings (and two ellipse widths for loops), iteratively adjusts air-line size toward target distance (dropping directions that loop around lakes at `> 2×` target), and ranks candidates by length/climbing fit, retraced-road share, and ride-type/way mismatch with ≥ 45° directional diversity.
+- **Physics & Elevation (`web/src/lib/profile.ts`):** Resamples coordinates onto the router's distance, smooths elevation noise over ~100 m, detects climbs, and solves power balance (gravity + rolling resistance + aerodynamic drag, still air, no breaks) per segment.
+
+See the full **[Architecture Review](docs/architecture-review-and-roadmap.md)** and **[Wiki](https://github.com/punkueberfall/BikeTourPlanner/wiki)** for system diagrams, bundle metrics, security assessment, and tracked issues (`#1`–`#11`).
+
+---
+
+## Data Sources / Datenquellen
+
+- **Routing & Map Data:** [BRouter](https://brouter.de/) (MIT) over [OpenStreetMap](https://www.openstreetmap.org/) data (ODbL)
+- **Elevation & 3D Terrain:** SRTM (embedded in BRouter `.rd5` segments) and [Tilezen Joerd](https://github.com/tilezen/joerd) Terrarium tiles (MapLibre 3D relief)
+- **Vector Map Tiles:** [OpenFreeMap](https://openfreemap.org/) © OpenMapTiles, data © OpenStreetMap contributors
+- **Typography & Icons:** Barlow & Barlow Condensed (SIL OFL 1.1), Lucide Icons (ISC) — see [`NOTICE`](NOTICE)
+
+---
+
+## Security & Configuration / Sicherheit & Konfiguration
+
+BikeTourPlanner has **no built-in authentication** — it is designed for `localhost`, a private LAN, or behind an authenticating reverse proxy (such as **Cloudflare Zero Trust Access**). `nas/nginx.conf` exposes only `location = /brouter` (blocking BRouter's profile-upload endpoints), and `nas/Dockerfile` verifies the BRouter download with `sha256sum`. Do not expose port `8788` directly to the public internet without access control.
+
+| Variable | Default | Purpose / Wirkung |
+| --- | --- | --- |
+| `TILES` | Western/Central EU + Taiwan | Space-separated 5×5° BRouter `.rd5` tile names auto-downloaded on NAS startup. |
+| `MAX_SECONDS` | `20` | Per-route BRouter time limit in seconds on the NAS (`routing/serve.ps1` uses `8 s` locally). |
+| `BIKETOUR_PORT` | `8788` | Host HTTP port exposed by `biketourplanner-brouter-web` (nginx). |
+| `BROUTER_HEAP` | `2g` | Local `routing/serve.ps1` JVM heap size (`-Xmx`). |
+| `BROUTER_URL` | `http://localhost:17777` | BRouter upstream target for Vite dev/preview `/brouter` proxy and `test:live`. |
+| `PORT` | `3000` (`3001` via `Starten.cmd`) | Local Vite dev/preview port. |
+| `APP_URL` / `CHROME_PATH` | `http://localhost:3000` / Chrome | Overrides for headless Chrome scripts (`check.mjs`, `screenshots.mjs`). |
+
+---
+
+## Contributing
+
+- Domain logic lives in [`web/src/lib/`](web/src/lib/) and must stay free of React imports.
+- Ride types and way preferences are centrally defined in [`web/src/lib/rideTypes.ts`](web/src/lib/rideTypes.ts) and map directly to variables in [`routing/profiles/ride.brf`](routing/profiles/ride.brf) (keep cost factors ≤ ~10 where possible so forest waypoints stay fast).
+- Check the [Open Issues](https://github.com/punkueberfall/BikeTourPlanner/issues) and [Roadmap](docs/ROADMAP.md) before starting larger changes, and run `cd web && npm test && npm run build` before opening a PR.
+
+---
+
+## ⚠️ Disclaimer (Road Safety)
+
+All routed paths, surface classifications, elevation profiles, and riding-time estimates are derived from OpenStreetMap, SRTM elevation data, and a simplified power model without guarantee. Road conditions, closures, traffic, and weather change constantly — always obey local traffic laws and ride with caution. **Use at your own risk** (see [`LICENSE`](LICENSE)).
+
+---
+
+## License / Lizenz
+
+GNU Affero General Public License v3.0 (**AGPL-3.0**) — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
