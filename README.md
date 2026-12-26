@@ -38,7 +38,7 @@
 - **Elevation Panorama, Named Climbs & Live-Weather Physics:** Interactive ridge panorama with numbered climbs (≥ 50 m gain, ≥ 3 % grade), automatic pass/summit & destination naming via keyless Photon (cached in IndexedDB), live rider scrub synced to the map (incl. 3D Tilezen relief), and power-balance riding times from your **FTP**, **weight**, and optional **Open-Meteo live weather & wind analysis** (temperature, gusts, precipitation, outbound vs. return headwind/tailwind & reverse hint).
 - **Place & Pass Search + Climb Approaches:** Keyless Photon place/pass search highlights the exact spot with a pulsing pin, name pill & 1-tap `+ Punkt`. For passes and saddles (e.g. *Gollersattel*, *Rechberg*, *Gaberl*), BRouter automatically discovers and highlights all real climb approaches (distance, elevation gain & average grade) right on the map, clickable to adopt into your route.
 - **Map Climb Highlights, Pass Closures & Profile Warning Markers:** Every climb on a planned route is highlighted directly on the map with numbered summit badges synced to the elevation panorama. Automatic 3-source safety checks warn of **live road closures** (optional free `TOMTOM_API_KEY` on NAS), **OSM seasonal winter closures & roadworks** (`access:conditional` via Overpass), and **summit snow/frost** (Open-Meteo `snow_depth` & temperature) — rendered both as clickable `km`-badged cards and as **interactive `!` markers right on the elevation profile** at the exact location.
-- **Tours, Statistics & Export:** Log rides, import recorded GPX tracks, compare year-to-date kilometres and elevation against last year, and export via GPX download, Web Share Sheet, or one-click handoff to **Komoot** and **Garmin Connect**.
+- **Tours, Search/Sort/Rename, Statistics & Export:** Search saved tours by name, ride type, or cached pass name, sort by date/distance/climbing/name, rename inline, log rides, import recorded GPX tracks, compare year-to-date kilometres and elevation against last year, and export via GPX download, Web Share Sheet, or one-click handoff to **Komoot** and **Garmin Connect**.
 - **Offline-Ready PWA:** Saved tours, elevation profiles, statistics, and GPX export continue working without the routing server, and visited map/terrain tiles stay cached.
 
 ---
@@ -126,14 +126,14 @@ Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbs
 - **Ort- & Pass-Suche inkl. Auffahrten & Highlight-Pin:** Kostenlose Photon-Suche markiert den exakten Punkt mit Puls-Pin, Namen-Badge und 1-Klick-`+ Punkt`. Bei Pässen/Sätteln (z. B. *Gollersattel*, *Rechberg*, *Gaberl*) werden automatisch alle echten **Auffahrts-Rampen** (km, Hm, % Schnitt) über BRouter auf der Karte hervorgehoben und sind per Klick übernehmbar.
 - **Routen-Anstiege, Pass-/Sperrenprüfung & Profil-Info-Marker:** Alle Anstiege deiner Route werden direkt auf der Karte farbig markiert (inkl. Gipfel-Badges). Eine 3-Quellen-Prüfung warnt vor **Live-Vollsperrungen** (optionaler kostenloser `TOMTOM_API_KEY` am NAS), **OSM-Wintersperren/Baustellen** (`access:conditional`) sowie **Gipfelschnee & Frost** (Open-Meteo) — sichtbar sowohl als klickbare `km`-Karten unter dem Profil als auch als **interaktive `!`-Marker direkt an der zutreffenden Stelle im Höhenprofil**.
 - **Multi-Device & Multi-User NAS-Sync:** Touren & gefahrene Termine bleiben Offline-First in der Browser-IndexedDB und synchronisieren sich über den schlanken NAS-Sidecar (`nas/sync.mjs`, ~25 MB RAM) automatisch zwischen Desktop & Smartphone — hinter **Cloudflare Access** mit automatischer Nutzer-Trennung pro E-Mail (`PRIMARY_USER` optional).
-- **Touren, Statistik & Export:** Touren speichern, als gefahren markieren, GPX importieren, Jahresverlauf gegen das Vorjahr vergleichen, als GPX teilen oder direkt an **Komoot** und **Garmin Connect** übergeben.
+- **Touren, Suche/Sortierung/Umbenennen, Statistik & Export:** Gespeicherte Touren nach Name, Fahrtyp oder Pass durchsuchen, sortieren (Neueste, Länge, Hm, Name), direkt umbenennen, als gefahren markieren, GPX importieren, Jahresverlauf gegen das Vorjahr vergleichen, als GPX teilen oder direkt an **Komoot** und **Garmin Connect** übergeben.
 
 ### Tests & Checks lokal ausführen
 
 ```powershell
 cd web
 npm run typecheck         # TypeScript-Check
-npm test                  # 67 Unit-, Sync-, Tile-, Closure- & Architekturtests (Vitest)
+npm test                  # 73 Unit-, Contract-, Sync-, Tile-, Closure-, UI- & Architekturtests (Vitest)
 npm run build             # Produktions-Build + PWA Service Worker
 npm run test:live         # 19 Live-Routing-Tests gegen laufenden BRouter-Server
 npm run check             # Headless-Chrome-E2E: GPX, Undo, Offline, Install, Touch
@@ -157,7 +157,7 @@ Starten.cmd     1-click Windows launcher (start.ps1)
 - **Route Discovery (`web/src/lib/suggest.ts`):** Probes 12 compass headings (and two ellipse widths for loops), iteratively adjusts air-line size toward target distance (dropping directions that loop around lakes at `> 2×` target), and ranks candidates by length/climbing fit, retraced-road share, and ride-type/way mismatch with ≥ 45° directional diversity.
 - **Physics & Elevation (`web/src/lib/profile.ts`):** Resamples coordinates onto the router's distance, smooths elevation noise over ~100 m, detects climbs, and solves power balance (gravity + rolling resistance + aerodynamic drag, still air, no breaks) per segment.
 
-See the full **[Architecture Review](docs/architecture-review-and-roadmap.md)**, **[UI Design Review](docs/ui-design-review.md)**, and **[Wiki](https://github.com/punkueberfall/BikeTourPlanner/wiki)** for system diagrams, bundle metrics, security assessment, and delivered milestones (`#1`–`#18`).
+See the full **[Architecture Review](docs/architecture-review-and-roadmap.md)**, **[UI Design Review](docs/ui-design-review.md)**, and **[Wiki](https://github.com/punkueberfall/BikeTourPlanner/wiki)** for system diagrams, bundle metrics, security assessment, and delivered milestones (`#1`–`#25`).
 
 ---
 
@@ -174,16 +174,19 @@ See the full **[Architecture Review](docs/architecture-review-and-roadmap.md)**,
 
 ## Security & Configuration / Sicherheit & Konfiguration
 
-BikeTourPlanner has **no built-in authentication** — it is designed for `localhost`, a private LAN, or behind an authenticating reverse proxy (such as **Cloudflare Zero Trust Access**). `nas/nginx.conf` exposes only `location = /brouter` (blocking BRouter's profile-upload endpoints), and `nas/Dockerfile` verifies the BRouter download with `sha256sum`. Do not expose port `8788` directly to the public internet without access control.
+BikeTourPlanner has **no built-in login** — it is designed for `localhost`, a private LAN, or behind **Cloudflare Zero Trust Access**. `nas/nginx.conf` enforces a strict `Content-Security-Policy` (`script-src 'self'`), `Cross-Origin-Opener-Policy`, `X-Frame-Options: DENY`, and exposes only `location = /brouter` + `/api/`; all NAS containers run hardened (`no-new-privileges`, `cap_drop: ALL`, non-root `routing` & `sync`), and `nas/Dockerfile` verifies BRouter with `sha256sum`. Set `CF_ACCESS_TEAM_DOMAIN` + `CF_ACCESS_AUD` for cryptographic RS256 JWT verification of `Cf-Access-Jwt-Assertion`.
 
 | Variable | Default | Purpose / Wirkung |
 | --- | --- | --- |
 | `TILES` | Western/Central EU + Taiwan | Space-separated 5×5° BRouter `.rd5` tile names auto-downloaded on NAS startup. |
-| `AUTO_DOWNLOAD_TILES` | `true` | Automatically download missing `.rd5` tiles on demand when routing in a new region on NAS. |
+| `AUTO_DOWNLOAD_TILES` | `true` | Automatically download missing `.rd5` tiles on demand when routing in a new region on NAS (validated against HTML/corrupt responses & capped at 450 MB). |
 | `MIN_FREE_DISK_MB` | `500` | Minimum free disk space required on the `tiles` volume before auto-downloading a new `.rd5` tile. |
 | `MAX_SECONDS` | `20` | Per-route BRouter time limit in seconds on the NAS (`routing/serve.ps1` uses `8 s` locally). |
 | `SYNC_TOKEN` | *(empty)* | Optional bearer token for `nas/sync.mjs` (`/api/tours/*`, `/api/closures`) if not behind Cloudflare Access. |
 | `PRIMARY_USER` | *(empty)* | Optional email to link one Cloudflare Access user to the LAN `tours.json` file; all other CF Access users are automatically isolated in `users/<hash>.json`. |
+| `CF_ACCESS_TEAM_DOMAIN` | *(empty)* | Recommended behind Cloudflare Access: team domain (e.g. `myteam.cloudflareaccess.com`) for cryptographic RS256 JWKS verification of `Cf-Access-Jwt-Assertion`. |
+| `CF_ACCESS_AUD` | *(empty)* | Recommended together with `CF_ACCESS_TEAM_DOMAIN`: Cloudflare Access Application Audience (`AUD`) tag. |
+| `TRUST_CF_HEADERS` | `true` | Set to `false` if port `8788` is reachable without Cloudflare Access and raw `Cf-Access-Authenticated-User-Email` headers should be ignored when JWT verification is unset. |
 | `TOMTOM_API_KEY` | *(empty)* | Optional free TomTom key (2,500 req/day, same as Ortinga Drive) for live European pass & road closures (`GET /api/closures`, 10-min cache). |
 | `BIKETOUR_PORT` | `8788` | Host HTTP port exposed by `biketourplanner-brouter-web` (nginx). |
 | `BROUTER_HEAP` | `2g` | Local `routing/serve.ps1` JVM heap size (`-Xmx`). |

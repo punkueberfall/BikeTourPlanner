@@ -1,6 +1,6 @@
 # BikeTourPlanner — Architecture Review & Cycling Roadmap
 
-> **Audit & Delivery Date:** 2026-12-26 · **Baseline Branch / Commit:** `main` (`968a3fa`) · **Test Suite:** 12 unit/integration files / **67 tests passing** (+ 19 live routing tests, Vitest 5.1.2) · **CI:** GitHub Actions green (`typecheck` + `test` + `build`)
+> **Audit & Delivery Date:** 2026-12-26 · **Baseline Branch / Commit:** `main` (`e095115`) · **Test Suite:** 13 unit/contract/UI files / **73 tests passing** (+ 19 live routing tests, Vitest 5.1.2) · **CI:** GitHub Actions green (Node 22 · `nas/` syntax + `typecheck` + `test` + `build`)
 
 ---
 
@@ -53,12 +53,12 @@ flowchart LR
 ```
 
 ### Verified Metrics (`v1.2`)
-- **Automated Tests:** `12` test files / **`67` unit, architecture, sync, tile-pipeline & closure tests passing** in `< 1 s` (plus `19` live BRouter integration tests).
+- **Automated Tests:** `13` test files / **`73` unit, architecture, security, sync-contract, tile-pipeline, closure & React UI tests passing** in `~1.2 s` (plus `19` live BRouter integration tests).
 - **Production Bundle (`vite build`):**
-  - `dist/assets/index-*.js`: **332.67 kB** (`108.90 kB` gzip) — down from 582 kB on the old GraphHopper branch (`@turf/jsts` removed) despite adding place search, climb naming, climb approaches, live wind/weather, closure checks + profile markers, and multi-user tour sync.
-  - `dist/assets/MapView-*.js`: **1,031.20 kB** (`273.65 kB` gzip) — lazy-loaded.
+  - `dist/assets/index-*.js`: **338.23 kB** (`110.53 kB` gzip) — down from 582 kB on the old GraphHopper branch (`@turf/jsts` removed).
+  - `dist/assets/MapView-*.js`: **1,031.20 kB** (`273.69 kB` gzip) — lazy-loaded.
   - `dist/assets/maplibre-gl-worker-*.js`: **503.70 kB** — dedicated web worker.
-  - `dist/assets/Analytics-*.js`: **10.54 kB** (`3.89 kB` gzip) — lazy-loaded.
+  - `dist/assets/Analytics-*.js`: **10.78 kB** (`3.98 kB` gzip) — lazy-loaded.
 
 ### What Is Strong
 - **Enforced architectural boundaries:** `web/test/architecture.test.ts` guarantees `web/src/lib/` stays 100 % React/UI-free and circular-import-free on every CI run.
@@ -90,3 +90,9 @@ flowchart LR
 | [#16](https://github.com/punkueberfall/BikeTourPlanner/issues/16) | **Multi-User Sync** | Added automatic per-user tour isolation via Cloudflare Access `Cf-Access-Authenticated-User-Email` (`users/<sha256>.json`), optional `PRIMARY_USER` & `X-Sync-User` badge. | ✅ Closed |
 | [#17](https://github.com/punkueberfall/BikeTourPlanner/issues/17) | **Sidebar Harmony** | Refined Planner sidebar into a cohesive 12-column profile grid, unified uppercase labels, golden active selection ring, `10px` radii & custom Lucide dropdown chevron. | ✅ Closed |
 | [#18](https://github.com/punkueberfall/BikeTourPlanner/issues/18) | **Profile Alert Markers** | Mapped every closure/snow warning to its exact profile index (`at`) and rendered interactive `!` markers & detail cards directly on `RouteHero` synced with clickable `km`-badged notices. | ✅ Closed |
+| [#20](https://github.com/punkueberfall/BikeTourPlanner/issues/20) | **Sync & JWT Security** | Added RS256 Cloudflare Access JWT JWKS verification, non-poisonable sync queue with pre-queue body reading, prototype-pollution guards, payload bounds & server timeouts. | ✅ Closed |
+| [#21](https://github.com/punkueberfall/BikeTourPlanner/issues/21) | **CSP & Container Ops** | Externalized `theme.js` for strict `script-src 'self'` CSP, unified Nginx headers, validated `.rd5` content/size + orphan cleanup, and hardened non-root containers (`no-new-privileges`, `cap_drop: ALL`). | ✅ Closed |
+| [#22](https://github.com/punkueberfall/BikeTourPlanner/issues/22) | **UX Reliability Fixes** | Fixed `isPlanSaved` structural route check, non-clobbering Undo toast stack, search cancel button, `Space`-pan blur reset & `clear()` Undo metadata preservation. | ✅ Closed |
+| [#23](https://github.com/punkueberfall/BikeTourPlanner/issues/23) | **Workflow & ARIA Polish** | Added 1-click *„Richtung umkehren“* on wind tip, tour search/sort/inline rename, slow tile-load hint, smooth scroll to panorama & sibling ARIA warning buttons. | ✅ Closed |
+| [#24](https://github.com/punkueberfall/BikeTourPlanner/issues/24) | **Modularity & Perf** | Split `styles.css` into `web/src/styles/*`, extracted `ui/map/drawing.ts` & `ui/planner/FindPanel.tsx`, memoized `YearClimb`, capped in-memory caches & refreshed `CLAUDE.md`. | ✅ Closed |
+| [#25](https://github.com/punkueberfall/BikeTourPlanner/issues/25) | **CI & UI/Contract Tests** | Aligned Node 22 across CI & Docker, added `nas/` syntax check, client/server sync contract parity tests & `jsdom` React UI tests (`73` tests total). | ✅ Closed |
