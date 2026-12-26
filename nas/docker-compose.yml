@@ -39,6 +39,8 @@ services:
       MIN_FREE_DISK_MB: ${MIN_FREE_DISK_MB:-500}
       # Optional bearer token if exposed without Cloudflare Access
       SYNC_TOKEN: ${SYNC_TOKEN:-}
+      # Optional free TomTom key (same as Ortinga Drive) for live European pass/road closures
+      TOMTOM_API_KEY: ${TOMTOM_API_KEY:-}
     volumes:
       - tours:/data
       - tiles:/app/segments

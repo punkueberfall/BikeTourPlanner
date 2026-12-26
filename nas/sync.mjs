@@ -3,6 +3,7 @@ import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { createClosuresProxy } from './closures.mjs'
 import { createTileManager } from './tiles.mjs'
 
 const MAX_BODY_BYTES = 20 * 1024 * 1024
@@ -152,6 +153,7 @@ async function readBody(req) {
 export function createSyncServer({
     dataDir = process.env.DATA_DIR || '/data',
     token = process.env.SYNC_TOKEN || '',
+    tomtomKey = process.env.TOMTOM_API_KEY || '',
     brouterUpstream = process.env.BROUTER_UPSTREAM || '',
     segmentsDir = process.env.SEGMENTS_DIR || '',
     tileBaseUrl = process.env.TILE_BASE_URL || 'https://brouter.de/brouter/segments4',
@@ -160,6 +162,7 @@ export function createSyncServer({
 } = {}) {
     const file = join(dataDir, 'tours.json')
     const tiles = createTileManager({ segmentsDir, tileBaseUrl, enabled: autoDownloadTiles, fetchImpl })
+    const closures = createClosuresProxy({ tomtomKey, fetchImpl })
     let cached = null
     let etag = ''
     let queue = Promise.resolve()
@@ -242,6 +245,10 @@ export function createSyncServer({
         }
         if (url.pathname === '/api/tiles' && req.method === 'GET') {
             tiles.listTiles().then(info => respond(res, 200, JSON.stringify(info)))
+            return
+        }
+        if (url.pathname === '/api/closures' && req.method === 'GET') {
+            closures.fetchClosures(url.searchParams.get('bbox')).then(r => respond(res, r.status, JSON.stringify(r.body)))
             return
         }
         if (url.pathname === '/api/tours' && req.method === 'GET') {

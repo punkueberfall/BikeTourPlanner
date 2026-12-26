@@ -1,11 +1,12 @@
-import { ArrowLeft, Pencil, Wind } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Pencil, Wind } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { checkRouteClosures, type RouteWarning } from '../lib/closures'
 import { dec, duration, hm, int, km, percent } from '../lib/format'
 import { placeKey, resolveRoutePlaces } from '../lib/places'
 import { minMax } from '../lib/profile'
 import { rideType } from '../lib/rideTypes'
 import { metres, type Route } from '../lib/routing'
-import type { Settings } from '../lib/store'
+import { loadSyncToken, type Settings } from '../lib/store'
 import { fetchWind, windCompass, type LiveWeather } from '../lib/weather'
 import { ExportButtons, SurfaceBar, TrackShape, type Notify } from './bits'
 import RouteHero, { useAnalysis, useWidth } from './RouteHero'
@@ -43,6 +44,8 @@ export default function RouteDetail({ name, typeId, route, back, settings, onSet
     const [mapBox, mapWidth] = useWidth<HTMLDivElement>()
     const narrow = useMediaQuery('(max-width: 699px)')
     const [placeNames, setPlaceNames] = useState<Record<string, string>>(() => route.placeNames ?? {})
+    const [warnings, setWarnings] = useState<RouteWarning[]>([])
+    const [tomtomLive, setTomtomLive] = useState(false)
 
     const { profile, climbs, times } = analysis
     const total = times[times.length - 1]
@@ -63,6 +66,17 @@ export default function RouteDetail({ name, typeId, route, back, settings, onSet
         })
         return () => controller.abort()
     }, [route, profile, climbs])
+
+    useEffect(() => {
+        setWarnings([])
+        const controller = new AbortController()
+        checkRouteClosures(profile, loadSyncToken(), controller.signal).then(report => {
+            if (controller.signal.aborted) return
+            setWarnings(report.warnings)
+            setTomtomLive(report.tomtomEnabled)
+        })
+        return () => controller.abort()
+    }, [profile])
 
     const toggleWind = async () => {
         if (windOn) {
@@ -133,6 +147,29 @@ export default function RouteDetail({ name, typeId, route, back, settings, onSet
                     </div>
                 </dl>
             </div>
+            {warnings.length > 0 && (
+                <section className="warnings-band" aria-label="Sperren und Hinweise auf der Strecke">
+                    <div className="wrap warnings-list">
+                        {warnings.map(w => (
+                            <div key={w.id} className={`warning-item warning-${w.severity}`} role="alert">
+                                <AlertTriangle size={18} aria-hidden="true" />
+                                <div>
+                                    <b>{w.title}</b>
+                                    <span>{w.detail}</span>
+                                </div>
+                                <span className="warning-src">
+                                    {w.source === 'tomtom' ? 'TomTom Live' : w.source === 'osm' ? 'OSM' : 'Open-Meteo'}
+                                </span>
+                            </div>
+                        ))}
+                        {!tomtomLive && (
+                            <p className="warning-note">
+                                Tipp: Mit optionalem <code>TOMTOM_API_KEY</code> am NAS werden zusätzlich tagesaktuelle Live-Vollsperrungen geprüft.
+                            </p>
+                        )}
+                    </div>
+                </section>
+            )}
 
             <section className="deep">
                 <div className="wrap climbs">

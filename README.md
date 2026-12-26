@@ -130,7 +130,7 @@ Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbs
 ```powershell
 cd web
 npm run typecheck         # TypeScript-Check
-npm test                  # 58 Unit-, Sync-, Tile-Pipeline- & Architekturtests (Vitest)
+npm test                  # 64 Unit-, Sync-, Tile-, Closure- & Architekturtests (Vitest)
 npm run build             # Produktions-Build + PWA Service Worker
 npm run test:live         # 19 Live-Routing-Tests gegen laufenden BRouter-Server
 npm run check             # Headless-Chrome-E2E: GPX, Undo, Offline, Install, Touch
@@ -177,7 +177,8 @@ BikeTourPlanner has **no built-in authentication** — it is designed for `local
 | `AUTO_DOWNLOAD_TILES` | `true` | Automatically download missing `.rd5` tiles on demand when routing in a new region on NAS. |
 | `MIN_FREE_DISK_MB` | `500` | Minimum free disk space required on the `tiles` volume before auto-downloading a new `.rd5` tile. |
 | `MAX_SECONDS` | `20` | Per-route BRouter time limit in seconds on the NAS (`routing/serve.ps1` uses `8 s` locally). |
-| `SYNC_TOKEN` | *(empty)* | Optional bearer token for `nas/sync.mjs` (`/api/tours/*`) if not behind Cloudflare Access. |
+| `SYNC_TOKEN` | *(empty)* | Optional bearer token for `nas/sync.mjs` (`/api/tours/*`, `/api/closures`) if not behind Cloudflare Access. |
+| `TOMTOM_API_KEY` | *(empty)* | Optional free TomTom key (2,500 req/day, same as Ortinga Drive) for live European pass & road closures (`GET /api/closures`, 10-min cache). |
 | `BIKETOUR_PORT` | `8788` | Host HTTP port exposed by `biketourplanner-brouter-web` (nginx). |
 | `BROUTER_HEAP` | `2g` | Local `routing/serve.ps1` JVM heap size (`-Xmx`). |
 | `BROUTER_URL` | `http://localhost:17777` | BRouter upstream target for Vite dev/preview `/brouter` proxy and `test:live`. |

@@ -1,4 +1,5 @@
 import {
+    AlertTriangle,
     ArrowLeftRight,
     Check,
     ChevronDown,
@@ -18,12 +19,13 @@ import {
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { compass, duration, hm, int, km, percent } from '../lib/format'
 import { findApproaches, type ClimbApproach } from '../lib/approaches'
+import { checkPassPoint, checkRouteClosures, type RouteWarning } from '../lib/closures'
 import type { PlaceResult } from '../lib/places'
 import { buildProfile, rideTimes } from '../lib/profile'
 import { RIDE_TYPES, rideType, WAYS, type RideType, type WaysId } from '../lib/rideTypes'
 import { RoutingError, type Point2 } from '../lib/routing'
 import { isFreehand } from '../lib/sketch'
-import { loadViewport, type Settings } from '../lib/store'
+import { loadSyncToken, loadViewport, type Settings } from '../lib/store'
 import { fits, suggest, type Range, type Search, type Shape, type Suggestion } from '../lib/suggest'
 import type { Planner as PlannerApi } from '../usePlanner'
 import { ExportButtons, MiniProfile, type Notify } from './bits'
@@ -80,11 +82,36 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
     const [focus, setFocus] = useState<{ point: Point2; name: string; isPass?: boolean; seq: number } | null>(null)
     const [approaches, setApproaches] = useState<ClimbApproach[]>([])
     const [approachesLoading, setApproachesLoading] = useState(false)
+    const [warnings, setWarnings] = useState<RouteWarning[]>([])
     const centre = useRef<Point2>(loadViewport()?.center ?? [15.4395, 47.0707])
     const search = useRef<AbortController>(undefined)
     const approachAbort = useRef<AbortController>(undefined)
 
     useEffect(() => setPosition(null), [state.route])
+
+    // Check pass/road closures & summit snow for active route (or searched pass before drawing)
+    useEffect(() => {
+        const controller = new AbortController()
+        if (analysis) {
+            const t = window.setTimeout(() => {
+                checkRouteClosures(analysis.profile, loadSyncToken(), controller.signal).then(r => {
+                    if (!controller.signal.aborted) setWarnings(r.warnings)
+                })
+            }, 400)
+            return () => {
+                window.clearTimeout(t)
+                controller.abort()
+            }
+        }
+        if (focus?.isPass) {
+            checkPassPoint(focus.point, loadSyncToken(), controller.signal).then(r => {
+                if (!controller.signal.aborted) setWarnings(r.warnings)
+            })
+            return () => controller.abort()
+        }
+        setWarnings([])
+        return () => controller.abort()
+    }, [analysis, focus])
     useEffect(
         () => () => {
             search.current?.abort()
@@ -396,6 +423,7 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                         strokes={state.strokes}
                         route={state.route?.coords ?? null}
                         climbs={mapClimbs}
+                        warnings={warnings}
                         alternatives={alternatives}
                         selected={selected}
                         start={tab === 'find' ? start : null}
@@ -444,8 +472,22 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                         )}
                     </MapView>
                 </Suspense>
-                {tab === 'draw' && !state.strokes.length && (
+                {tab === 'draw' && !state.strokes.length && !warnings.length && (
                     <p className="map-hint">Zieh eine Linie oder tippe Orte an, die du besuchen willst.</p>
+                )}
+                {warnings.length > 0 && !state.error && (
+                    <div className={`map-warning warning-${warnings[0].severity}`} role="status">
+                        <AlertTriangle size={18} aria-hidden="true" />
+                        <span>
+                            <b>{warnings[0].title}</b>
+                            {warnings.length > 1 ? ` (+${warnings.length - 1} weitere)` : ''}
+                        </span>
+                        {state.route && (
+                            <a className="link" href="#/strecke">
+                                Details
+                            </a>
+                        )}
+                    </div>
                 )}
                 {state.error && (
                     <div className="map-error" role="alert">

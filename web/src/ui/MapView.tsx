@@ -14,6 +14,7 @@ import type { Feature, FeatureCollection } from 'geojson'
 import { Hand, Mountain, Pencil } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ClimbApproach } from '../lib/approaches'
+import type { RouteWarning } from '../lib/closures'
 import { compass, dec, hm, km } from '../lib/format'
 import type { Point2, Point3 } from '../lib/routing'
 import type { Stroke } from '../lib/sketch'
@@ -35,6 +36,7 @@ interface Props {
     strokes: Stroke[]
     route: Point3[] | null
     climbs?: MapClimb[]
+    warnings?: RouteWarning[]
     alternatives: Point3[][]
     selected: number | null
     start: Point2 | null
@@ -127,7 +129,7 @@ export default function MapView(props: Props) {
         (map.current?.getSource(id) as GeoJSONSource | undefined)?.setData(collection(features))
 
     const sync = () => {
-        const { strokes, route, climbs = [], approaches = [], alternatives, selected } = latest.current
+        const { strokes, route, climbs = [], warnings = [], approaches = [], alternatives, selected } = latest.current
         showStrokes(map.current, strokes)
         set('route', route ? [lineOf(route)] : [])
         set(
@@ -140,6 +142,18 @@ export default function MapView(props: Props) {
                 type: 'Feature',
                 properties: { number: String(c.number), active: c.active },
                 geometry: { type: 'Point', coordinates: c.summit },
+            })),
+        )
+        set(
+            'closures',
+            warnings.flatMap(w => (w.coords && w.coords.length >= 2 ? [lineOf(w.coords, { severity: w.severity })] : [])),
+        )
+        set(
+            'closure-points',
+            warnings.map(w => ({
+                type: 'Feature',
+                properties: { severity: w.severity },
+                geometry: { type: 'Point', coordinates: w.point },
             })),
         )
         set(
@@ -191,7 +205,7 @@ export default function MapView(props: Props) {
                 maxzoom: 13,
                 attribution: 'Relief: <a href="https://github.com/tilezen/joerd">Tilezen Joerd</a>',
             })
-            for (const id of ['alternatives', 'approaches', 'sketch', 'taps', 'route', 'route-climbs', 'route-climb-badges'])
+            for (const id of ['alternatives', 'approaches', 'sketch', 'taps', 'route', 'route-climbs', 'route-climb-badges', 'closures', 'closure-points'])
                 m.addSource(id, { type: 'geojson', data: collection([]) })
             for (const { id, type } of latest.current.dark ? m.getStyle().layers : []) {
                 for (const [layers, property, colour] of DARK_MAP)
@@ -245,6 +259,28 @@ export default function MapView(props: Props) {
             })
             m.addLayer({ id: 'taps', type: 'circle', source: 'taps', paint: { 'circle-radius': 10, 'circle-color': '#c43c1c', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } })
             m.addLayer({ id: 'tap-numbers', type: 'symbol', source: 'taps', layout: { 'text-field': ['get', 'number'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-allow-overlap': true }, paint: { 'text-color': '#fff' } })
+            m.addLayer({
+                id: 'closures',
+                type: 'line',
+                source: 'closures',
+                layout: round,
+                paint: {
+                    'line-color': ['case', ['==', ['get', 'severity'], 'danger'], '#e11d48', '#f59e0b'],
+                    'line-width': 7,
+                    'line-dasharray': [1.5, 1.2],
+                },
+            })
+            m.addLayer({
+                id: 'closure-points',
+                type: 'circle',
+                source: 'closure-points',
+                paint: {
+                    'circle-radius': 9,
+                    'circle-color': ['case', ['==', ['get', 'severity'], 'danger'], '#e11d48', '#f59e0b'],
+                    'circle-stroke-color': '#fff',
+                    'circle-stroke-width': 2.5,
+                },
+            })
             applyRelief()
             sync()
         })
@@ -276,7 +312,7 @@ export default function MapView(props: Props) {
         else map.current?.setStyle(STYLES[props.dark ? 'dark' : 'light'], { diff: false })
     }, [props.dark])
 
-    useEffect(sync, [props.strokes, props.route, props.climbs, props.approaches, props.alternatives, props.selected])
+    useEffect(sync, [props.strokes, props.route, props.climbs, props.warnings, props.approaches, props.alternatives, props.selected])
 
     useEffect(() => {
         const m = map.current
