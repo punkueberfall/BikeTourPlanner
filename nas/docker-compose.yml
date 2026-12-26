@@ -45,8 +45,7 @@ services:
       - tours:/data
       - tiles:/app/segments
     depends_on:
-      routing:
-        condition: service_healthy
+      - routing
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:8790/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 30s
@@ -66,10 +65,8 @@ services:
     ports:
       - "${BIKETOUR_PORT:-8788}:80"
     depends_on:
-      routing:
-        condition: service_healthy
-      sync:
-        condition: service_healthy
+      - routing
+      - sync
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
       interval: 30s

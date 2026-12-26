@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { createTileManager } from './tiles.mjs'
 
 const MAX_BODY_BYTES = 20 * 1024 * 1024
@@ -279,7 +280,7 @@ export function createSyncServer({
 }
 
 // Start server when run directly (not imported by tests)
-if (process.argv[1] && new URL(`file:///${process.argv[1].replace(/\\/g, '/')}`).href === import.meta.url) {
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
     const port = Number(process.env.PORT ?? 8790)
     const server = createSyncServer()
     server.listen(port, '0.0.0.0', () => {
