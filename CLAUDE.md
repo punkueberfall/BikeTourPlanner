@@ -9,7 +9,7 @@ BikeTourPlanner plans bike rides on a local BRouter server: draw a line or searc
 ```
 routing/   local BRouter 1.7 server: portable JDK + JAR in vendor/, map tiles in data/segments/, the bike profile in profiles/
 web/       the app: Vite, React, TypeScript, MapLibre, vite-plugin-pwa
-nas/       compose file, nginx config and start.sh for a NAS; still the GraphHopper version, like routing/config.yml
+nas/       compose file, nginx config and start.sh for a NAS; how to pack it is in README.md
 ```
 
 `routing/vendor/`, `routing/data/`, `routing/logs/`, `web/node_modules/` and `web/dist/` are git-ignored; first-time download steps are in `README.md`.

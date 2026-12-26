@@ -6,13 +6,13 @@ PATH=$PATH:/usr/local/bin
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten: sudo sh $0"; exit 1; }
 
 SOURCE=$(cd "$(dirname "$0")" && pwd)
-export BIKETOUR_DIR="${BIKETOUR_DIR:-/volume1/docker/biketourplanner}"
-export BIKETOUR_PORT="${BIKETOUR_PORT:-8787}"
+export BIKETOUR_DIR="${BIKETOUR_DIR:-/volume1/docker/biketourplanner-brouter}"
+export BIKETOUR_PORT="${BIKETOUR_PORT:-8788}"
 if docker compose version >/dev/null 2>&1; then compose="docker compose"; else compose="docker-compose"; fi
 
 if [ "$SOURCE" != "$BIKETOUR_DIR" ]; then
-    if [ -e "$BIKETOUR_DIR" ] && [ ! -e "$BIKETOUR_DIR/routing/graphhopper.jar" ]; then
-        echo "$BIKETOUR_DIR gibt es schon und gehoert nicht zu BikeTourPlanner. Abgebrochen."
+    if [ -e "$BIKETOUR_DIR" ] && [ ! -e "$BIKETOUR_DIR/routing/brouter.jar" ]; then
+        echo "$BIKETOUR_DIR gibt es schon und gehoert nicht zu dieser Version von BikeTourPlanner. Abgebrochen."
         exit 1
     fi
     [ ! -e "$BIKETOUR_DIR/docker-compose.yml" ] || $compose -f "$BIKETOUR_DIR/docker-compose.yml" down
@@ -28,11 +28,12 @@ $compose -f "$BIKETOUR_DIR/docker-compose.yml" up -d
 
 printf 'Warte auf den Routing-Server '
 tries=0
-until curl -fs -o /dev/null "http://localhost:$BIKETOUR_PORT/gh/health"; do
+# without a request BRouter answers 404, nginx without BRouter 502
+until [ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$BIKETOUR_PORT/brouter")" = 404 ]; do
     tries=$((tries + 1))
     if [ $tries -ge 90 ]; then
         echo
-        docker logs --tail 20 biketourplanner-routing
+        docker logs --tail 20 biketourplanner-brouter-routing
         echo "Der Routing-Server antwortet nicht. Die letzten Meldungen stehen oben."
         exit 1
     fi

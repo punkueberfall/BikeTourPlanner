@@ -10,7 +10,7 @@ and some climbing and get suggestions. The app is an installable PWA with a Germ
 
 > **This is the `brouter` branch, a test version.** It replaces GraphHopper with BRouter, so that it covers more than
 > one region. Street names in the list of points are gone, and climbing figures come out lower, because BRouter
-> filters out small bumps. The tested version for a NAS is on `main`.
+> filters out small bumps. The version on `main` still uses GraphHopper.
 
 ![Planner: a freehand line across Graz, the route that follows it and its elevation profile](docs/planen.jpg)
 
@@ -44,7 +44,7 @@ and some climbing and get suggestions. The app is an installable PWA with a Germ
 ```
 routing/        local BRouter server (portable JDK + JAR, map tiles) and its bike profile
 web/            the app (Vite, React, TypeScript, MapLibre)
-nas/            containers for a NAS, still the GraphHopper version
+nas/            the same two parts as containers, for a NAS or any Docker host
 Starten.cmd     starts everything on Windows
 ```
 
@@ -103,7 +103,36 @@ Use `npm run dev` instead for development with live reload; the service worker o
 
 ## Run it on a NAS
 
-Not with this branch yet. `nas/` still belongs to the GraphHopper version, see the README on `main`.
+`nas/` runs the app in two containers: BRouter and nginx. They need up to 1.6 GB RAM, and disk space for the map tiles.
+Pack one folder on the PC:
+
+```powershell
+cd web; npm run build; cd ..
+$out = "$env:TEMP\biketourplanner"
+Remove-Item $out -Recurse -ErrorAction Ignore
+mkdir $out\routing\profiles
+Copy-Item nas\* $out
+Copy-Item web\dist $out\web -Recurse
+Copy-Item routing\profiles\ride.brf, routing\vendor\brouter-1.7.11\profiles2\lookups.dat $out\routing\profiles
+Copy-Item routing\vendor\brouter-1.7.11\brouter-1.7.11-all.jar $out\routing\brouter.jar
+Copy-Item routing\data\segments $out\routing -Recurse
+```
+
+Copy that folder to the NAS and run this in it:
+
+```sh
+sudo sh start.sh
+```
+
+The script copies the files to `/volume1/docker/biketourplanner-brouter`, starts the containers and waits until the
+app answers on port **8788**. Portainer and Container Manager then list them as `biketourplanner-brouter`, next to the version from `main`. For an update,
+pack and copy again and run the same command. Another place or port:
+`sudo BIKETOUR_DIR=/path BIKETOUR_PORT=9000 sh start.sh`.
+
+Browsers only install the app and only give it your location over HTTPS (or on `localhost`). A Cloudflare tunnel
+does that without opening a port on your router: add a published application that points to
+`http://<nas>:8788`. **The app has no login**, so first create a Cloudflare Access application for that hostname
+with a policy for your own email address. When that login expires, the app sends you back to it.
 
 ## Your data
 
