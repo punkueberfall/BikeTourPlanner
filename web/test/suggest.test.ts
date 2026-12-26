@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { metres } from '../src/lib/routing'
 import type { WaysId } from '../src/lib/rideTypes'
-import { fits, MAX_CONCURRENCY, pickDiverse, retraced, runPool, score, shapePoints, suggest, type Search, type Suggestion } from '../src/lib/suggest'
+import { fits, MAX_CONCURRENCY, pickDiverse, retraced, runPool, score, shapePoints, suggest, windPenalty, type Search, type Suggestion } from '../src/lib/suggest'
 import { line, route } from './helpers'
 
 const search: Search = { start: [15.44, 47.07], typeId: 'tour', shape: 'loop', length: [45, 55], ascend: [400, 600], ways: 'any' }
@@ -93,4 +93,27 @@ it('bounds concurrent routing requests and reports incremental progress', async 
     expect(results).toHaveLength(24)
     expect(peak).toBeLessThanOrEqual(MAX_CONCURRENCY)
     expect(ticks.at(-1)).toEqual([24, 24])
+})
+
+it('prefers loops heading into the wind first so the return leg has tailwind', () => {
+    const northLoop = route({
+        coords: [
+            [15.4, 47.0, 400],
+            [15.4, 47.1, 400],
+            [15.4, 47.2, 400],
+            [15.4, 47.1, 400],
+            [15.4, 47.0, 400],
+        ],
+    })
+    const southLoop = route({
+        coords: [
+            [15.4, 47.0, 400],
+            [15.4, 46.9, 400],
+            [15.4, 46.8, 400],
+            [15.4, 46.9, 400],
+            [15.4, 47.0, 400],
+        ],
+    })
+    const windy: Search = { ...search, wind: { speedMs: 6, fromDeg: 0 } } // wind from North
+    expect(windPenalty(northLoop, windy)).toBeLessThan(windPenalty(southLoop, windy))
 })

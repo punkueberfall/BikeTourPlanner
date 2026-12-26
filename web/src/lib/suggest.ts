@@ -1,5 +1,7 @@
+import { buildProfile, type WindConditions } from './profile'
 import { AVOID_CLIMBS, AVOID_FLAT, rideType, waysOf, type Costs, type WaysId } from './rideTypes'
 import { fetchRoute, metres, RoutingError, type Point2, type Point3, type Route } from './routing'
+import { analyzeWind } from './weather'
 
 export type Shape = 'loop' | 'oneway' | 'return'
 
@@ -14,6 +16,8 @@ export interface Search {
     /** metres of climbing; the upper end may be Infinity */
     ascend: Range
     ways: WaysId
+    /** optional live wind: optimizes loop/return routes for headwind out & tailwind home */
+    wind?: WindConditions
 }
 
 export interface Suggestion {
@@ -70,6 +74,27 @@ export function retraced(coords: Point3[]): number {
     return total ? again / total : 0
 }
 
+/**
+ * Wind penalty for route discovery (0 = ideal tailwind finish, higher = headwind finish).
+ * For loops & out-and-backs, heading INTO the wind first gives a tailwind return leg.
+ * For one-way routes, pure tailwind is preferred.
+ */
+export function windPenalty(route: Route, search: Search): number {
+    const wind = search.wind
+    if (!wind || wind.speedMs < 1.5 || route.coords.length < 2) return 0
+    const profile = buildProfile(route.coords, route.distance)
+    const analysis = analyzeWind(profile, wind)
+    const scale = Math.min(1.5, wind.speedMs / 5)
+    if (search.shape === 'oneway') {
+        const avgHw = (analysis.firstHalfHeadwindMs + analysis.secondHalfHeadwindMs) / 2
+        // normalize -speedMs..+speedMs into 0..2
+        return ((avgHw / wind.speedMs + 1) / 2) * 2.5 * scale
+    }
+    // Loop / return: reward headwind first (+firstHalf) and tailwind home (-secondHalf)
+    const desired = (analysis.firstHalfHeadwindMs - analysis.secondHalfHeadwindMs) / (2 * wind.speedMs) // -1..+1
+    return (1 - desired) * 1.4 * scale
+}
+
 export function score(route: Route, search: Search): number {
     const type = rideType(search.typeId)
     return (
@@ -77,7 +102,8 @@ export function score(route: Route, search: Search): number {
         (outside(route.ascend, search.ascend) / Math.max(150, route.ascend)) * 3 +
         // a short way out and back to the start is fine
         (search.shape === 'loop' ? Math.max(0, retraced(route.coords) - 0.05) * 3 : 0) +
-        (route.facts ? type.mismatch(route.facts) + waysOf(search.ways).mismatch(route.facts) : 0)
+        (route.facts ? type.mismatch(route.facts) + waysOf(search.ways).mismatch(route.facts) : 0) +
+        windPenalty(route, search)
     )
 }
 

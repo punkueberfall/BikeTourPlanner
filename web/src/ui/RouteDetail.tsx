@@ -1,13 +1,13 @@
-import { AlertTriangle, ArrowLeft, Pencil, Wind } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { AlertTriangle, ArrowLeft, ArrowLeftRight, Pencil, Wind } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { checkRouteClosures, type RouteWarning } from '../lib/closures'
 import { dec, duration, hm, int, km, percent } from '../lib/format'
 import { placeKey, resolveRoutePlaces } from '../lib/places'
-import { minMax } from '../lib/profile'
+import { minMax, rideTimes } from '../lib/profile'
 import { rideType } from '../lib/rideTypes'
 import { metres, type Route } from '../lib/routing'
 import { loadSyncToken, type Settings } from '../lib/store'
-import { fetchWind, windCompass, type LiveWeather } from '../lib/weather'
+import { analyzeWind, fetchWind, formatHalfWind, windCompass, type LiveWeather } from '../lib/weather'
 import { ExportButtons, SurfaceBar, TrackShape, type Notify } from './bits'
 import RouteHero, { useAnalysis, useWidth } from './RouteHero'
 import { useMediaQuery } from './useMediaQuery'
@@ -52,6 +52,14 @@ export default function RouteDetail({ name, typeId, route, back, settings, onSet
     const last = times.length - 1
     const [, top] = minMax(profile.elevation)
     const height = narrow ? 280 : 380
+
+    const windSummary = useMemo(() => {
+        if (!windOn || !wind) return null
+        const stats = analyzeWind(profile, wind)
+        const calmTotal = rideTimes(profile, { ftp, weight: settings.weight }, type.effort, type.crr).at(-1)!
+        const deltaMin = Math.round((total - calmTotal) / 60)
+        return { stats, deltaMin }
+    }, [windOn, wind, profile, ftp, settings.weight, type.effort, type.crr, total])
 
     // Resolve pass/summit names for major climbs & destination via keyless Photon (cached on tour)
     useEffect(() => {
@@ -223,16 +231,35 @@ export default function RouteDetail({ name, typeId, route, back, settings, onSet
                                 aria-pressed={windOn}
                                 disabled={windBusy}
                                 onClick={toggleWind}
-                                title="Aktuellen Wind und Temperatur von Open-Meteo einbeziehen"
+                                title="Aktuelles Wetter, Wind & Böen von Open-Meteo einbeziehen"
                             >
                                 <Wind size={18} />{' '}
                                 {windBusy
-                                    ? 'Wind …'
+                                    ? 'Wetter …'
                                     : windOn && wind
-                                      ? `${int(wind.speedKmh)} km/h ${windCompass(wind.fromDeg)} · ${int(wind.tempC)} °C`
-                                      : 'Live-Wind'}
+                                      ? `${wind.condition} · ${int(wind.tempC)} °C · ${int(wind.speedKmh)} km/h ${windCompass(wind.fromDeg)}`
+                                      : 'Live-Wind & Wetter'}
                             </button>
                         </div>
+                        {windSummary && wind && (
+                            <div className="wind-card">
+                                <span>
+                                    <b>Hinweg:</b> {formatHalfWind(windSummary.stats.firstHalfHeadwindMs)} · <b>Rückweg:</b>{' '}
+                                    {formatHalfWind(windSummary.stats.secondHalfHeadwindMs)}
+                                    {windSummary.deltaMin !== 0 &&
+                                        ` (${windSummary.deltaMin > 0 ? `+${windSummary.deltaMin}` : windSummary.deltaMin} min vs. Windstille)`}
+                                </span>
+                                <span className="dim">
+                                    {wind.gustsKmh >= wind.speedKmh + 6 ? `Böen bis ${int(wind.gustsKmh)} km/h` : 'Gleichmäßiger Wind'}
+                                    {wind.precipitationMm > 0 ? ` · Niederschlag ${dec(wind.precipitationMm)} mm/h` : ' · trocken'}
+                                </span>
+                                {windSummary.stats.preferReverse && (
+                                    <span className="wind-tip">
+                                        <ArrowLeftRight size={15} aria-hidden="true" /> Tipp: Umgekehrt fahren bringt dir auf dem Rückweg spürbar mehr Rückenwind!
+                                    </span>
+                                )}
+                            </div>
+                        )}
                         <ol className="climb-list">
                             {climbs.map((c, i) => {
                                 const seconds = times[c.to] - times[c.from]

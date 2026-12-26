@@ -1451,6 +1451,40 @@ input[type='range'] {
 .deep .wind-toggle:not(.primary):hover {
     background: #ffffff26;
 }
+.wind-opt {
+    justify-content: flex-start;
+    text-align: left;
+    white-space: normal;
+    line-height: 1.25;
+    padding-block: 8px;
+}
+.wind-opt.active {
+    border-color: var(--ink);
+    background: color-mix(in oklab, var(--road) 26%, var(--card));
+    font-weight: 600;
+}
+.wind-card {
+    display: grid;
+    gap: 4px;
+    margin-top: 10px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: #ffffff14;
+    border: 1px solid #ffffff2b;
+    font-size: 14px;
+    line-height: 1.4;
+}
+.wind-card .dim {
+    color: var(--on-deep-2);
+}
+.wind-tip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    color: var(--road);
+    font-weight: 600;
+}
 .power > label:first-child {
     font: 700 30px/1 var(--display);
 }

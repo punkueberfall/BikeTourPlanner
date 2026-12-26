@@ -191,6 +191,8 @@ export default function MapView(props: Props) {
             return
         }
         map.current = m
+        // Right-click drags pan the map instead of tilting/rotating into 3D (use the 3D button for terrain pitch)
+        m.dragRotate.disable()
         m.addControl(new NavigationControl({ visualizePitch: true }), 'top-right')
         m.addControl(new GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), 'top-right')
         m.addControl(new ScaleControl(), 'bottom-right')
@@ -468,7 +470,7 @@ export default function MapView(props: Props) {
                                 <Pencil size={20} />
                                 <span>Zeichnen</span>
                             </button>
-                            <button aria-pressed={moving} onClick={() => setMoving(true)} title="Karte verschieben (Leertaste halten)">
+                            <button aria-pressed={moving} onClick={() => setMoving(true)} title="Karte verschieben (oder Rechtsklick / Leertaste halten)">
                                 <Hand size={20} />
                                 <span>Bewegen</span>
                             </button>
@@ -506,7 +508,7 @@ export default function MapView(props: Props) {
     )
 }
 
-/** Freehand drawing with mouse, pen or one finger. Tapping a point or the end of a line removes it, dragging a point moves it. A second finger or the space bar moves the map instead. */
+/** Freehand drawing with mouse, pen or one finger. Right-click drag pans the map (no 3D rotate). Tapping a point or the end of a line removes it, dragging a point moves it. A second finger or the space bar moves the map instead. */
 function attachDrawing(m: MapLibre, drawing: { current: boolean }, latest: { current: Props }): () => void {
     const element = m.getCanvasContainer()
     const pointers = new Set<number>()
@@ -515,6 +517,8 @@ function attachDrawing(m: MapLibre, drawing: { current: boolean }, latest: { cur
     let far = false
     /** index of the stroke whose point or pin is under the pointer */
     let grabbed = -1
+    /** right-mouse drag pan state */
+    let rightPan: { id: number; x: number; y: number } | null = null
 
     const toPoint = (e: PointerEvent): Point2 => {
         const box = element.getBoundingClientRect()
@@ -551,6 +555,13 @@ function attachDrawing(m: MapLibre, drawing: { current: boolean }, latest: { cur
     }
 
     const down = (e: PointerEvent) => {
+        if (e.button === 2) {
+            e.preventDefault()
+            cancel()
+            rightPan = { id: e.pointerId, x: e.clientX, y: e.clientY }
+            m.getCanvas().style.cursor = 'grabbing'
+            return
+        }
         pointers.add(e.pointerId)
         if (pointers.size > 1) {
             cancel()
@@ -565,6 +576,14 @@ function attachDrawing(m: MapLibre, drawing: { current: boolean }, latest: { cur
         grabbed = pointAt(e)
     }
     const move = (e: PointerEvent) => {
+        if (rightPan && e.pointerId === rightPan.id) {
+            const dx = e.clientX - rightPan.x
+            const dy = e.clientY - rightPan.y
+            rightPan.x = e.clientX
+            rightPan.y = e.clientY
+            if (dx || dy) m.panBy([-dx, -dy], { duration: 0 })
+            return
+        }
         if (!origin && e.pointerType === 'mouse' && e.target === m.getCanvas())
             m.getCanvas().style.cursor = pointAt(e) >= 0 ? 'grab' : ''
         if (!origin || pointers.size !== 1) return
@@ -580,6 +599,11 @@ function attachDrawing(m: MapLibre, drawing: { current: boolean }, latest: { cur
         showStrokes(m, [...strokes, stroke])
     }
     const up = (e: PointerEvent) => {
+        if (rightPan && e.pointerId === rightPan.id) {
+            rightPan = null
+            m.getCanvas().style.cursor = ''
+            return
+        }
         const multi = pointers.size > 1
         pointers.delete(e.pointerId)
         if (pointers.size === 0 && drawing.current) m.dragPan.disable()
@@ -625,13 +649,17 @@ function attachDrawing(m: MapLibre, drawing: { current: boolean }, latest: { cur
         window.addEventListener('keyup', release)
     }
 
+    const preventMenu = (e: MouseEvent) => e.preventDefault()
+
     element.addEventListener('pointerdown', down, true)
+    element.addEventListener('contextmenu', preventMenu)
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
     window.addEventListener('keydown', keyDown)
     return () => {
         element.removeEventListener('pointerdown', down, true)
+        element.removeEventListener('contextmenu', preventMenu)
         window.removeEventListener('pointermove', move)
         window.removeEventListener('pointerup', up)
         window.removeEventListener('pointercancel', up)

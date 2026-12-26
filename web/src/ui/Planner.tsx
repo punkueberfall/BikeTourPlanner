@@ -15,6 +15,7 @@ import {
     Share,
     Trash2,
     Undo2,
+    Wind,
 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { compass, duration, hm, int, km, percent } from '../lib/format'
@@ -27,6 +28,7 @@ import { RoutingError, type Point2 } from '../lib/routing'
 import { isFreehand } from '../lib/sketch'
 import { loadSyncToken, loadViewport, type Settings } from '../lib/store'
 import { fits, suggest, type Range, type Search, type Shape, type Suggestion } from '../lib/suggest'
+import { analyzeWind, fetchWind, formatHalfWind, windCompass, type LiveWeather } from '../lib/weather'
 import type { Planner as PlannerApi } from '../usePlanner'
 import { ExportButtons, MiniProfile, type Notify } from './bits'
 import { Fidelity, PlaceSearch, PointList, RangeField, Ridge, RIDGES, WaysNote } from './planner/Controls'
@@ -79,6 +81,8 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
     const [searching, setSearching] = useState(false)
     const [progress, setProgress] = useState<[number, number] | null>(null)
     const [searchError, setSearchError] = useState('')
+    const [windOpt, setWindOpt] = useState(false)
+    const [searchWind, setSearchWind] = useState<LiveWeather | null>(null)
     const [focus, setFocus] = useState<{ point: Point2; name: string; isPass?: boolean; seq: number } | null>(null)
     const [approaches, setApproaches] = useState<ClimbApproach[]>([])
     const [approachesLoading, setApproachesLoading] = useState(false)
@@ -157,7 +161,19 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
         setSearching(true)
         const controller = new AbortController()
         search.current = controller
-        const wanted: Search = { start: from, typeId: state.typeId, shape, length, ascend, ways: state.ways }
+        let liveWind: LiveWeather | undefined
+        if (windOpt) {
+            try {
+                liveWind = await fetchWind(from, controller.signal)
+                setSearchWind(liveWind)
+            } catch {
+                if (controller.signal.aborted) return
+                notify('Live-Wind nicht erreichbar — suche ohne Windoptimierung.')
+            }
+        } else {
+            setSearchWind(null)
+        }
+        const wanted: Search = { start: from, typeId: state.typeId, shape, length, ascend, ways: state.ways, wind: liveWind }
         try {
             const result = await suggest(wanted, controller.signal, (done, total) => setProgress([done, total]))
             setFound({ list: result, search: wanted })
@@ -247,12 +263,26 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
     const open = !freehand && state.strokes.length > 1 && (first[0] !== last![0] || first[1] !== last![1])
     const alternatives = useAlternatives(tab === 'find' ? suggestions : undefined)
 
-    // Memoize suggestion durations so 60 fps elevation panorama hovers do not recompute physics
-    const suggestionSeconds = useMemo(
-        () =>
-            suggestions?.map(s => rideTimes(buildProfile(s.route.coords, s.route.distance), settings, type.effort, type.crr).at(-1)!) ?? [],
-        [suggestions, settings.ftp, settings.weight, type.effort, type.crr],
-    )
+    // Memoize suggestion durations & wind summaries so 60 fps elevation hovers do not recompute physics
+    const suggestionMeta = useMemo(() => {
+        const activeWind = found?.search.wind
+        return (
+            suggestions?.map(s => {
+                const prof = buildProfile(s.route.coords, s.route.distance)
+                const seconds = rideTimes(prof, settings, type.effort, type.crr, activeWind).at(-1)!
+                const windNote = activeWind
+                    ? found?.search.shape === 'oneway'
+                        ? formatHalfWind(
+                              (analyzeWind(prof, activeWind).firstHalfHeadwindMs +
+                                  analyzeWind(prof, activeWind).secondHalfHeadwindMs) /
+                                  2,
+                          )
+                        : `Zurück: ${formatHalfWind(analyzeWind(prof, activeWind).secondHalfHeadwindMs)}`
+                    : ''
+                return { seconds, windNote }
+            }) ?? []
+        )
+    }, [suggestions, found?.search.wind, found?.search.shape, settings.ftp, settings.weight, type.effort, type.crr])
 
     const mapClimbs = useMemo(
         () =>
@@ -371,6 +401,20 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                                 value={[ascend[0], Math.min(ascend[1], maxAscend)]}
                                 onChange={([lo, hi]) => setAscend([lo, hi >= maxAscend ? Infinity : hi])}
                             />
+                            <button
+                                type="button"
+                                className={`button wide wind-opt ${windOpt ? 'active' : ''}`}
+                                aria-pressed={windOpt}
+                                onClick={() => setWindOpt(v => !v)}
+                                title="Runden so wählen, dass du erst in den Wind und mit Rückenwind heim fährst"
+                            >
+                                <Wind size={18} />
+                                <span>
+                                    {windOpt && searchWind
+                                        ? `Rückenwind heim (${int(searchWind.speedKmh)} km/h ${windCompass(searchWind.fromDeg)} · ${int(searchWind.tempC)} °C)`
+                                        : 'Rückenwind heim (Live-Wind)'}
+                                </span>
+                            </button>
                             <button className="button primary wide" onClick={find} disabled={searching}>
                                 <SearchIcon size={18} />{' '}
                                 {searching
@@ -402,9 +446,11 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                                                 <MiniProfile coords={s.route.coords} />
                                                 <b>Richtung {compass(s.heading)}</b>
                                                 <span>
-                                                    {km(s.route.distance)}, {hm(s.route.ascend)}, {duration(suggestionSeconds[i] ?? 0)}
+                                                    {km(s.route.distance)}, {hm(s.route.ascend)}, {duration(suggestionMeta[i]?.seconds ?? 0)}
                                                 </span>
-                                                <span className="dim">{reason(s, type.id, state.ways)}</span>
+                                                <span className="dim">
+                                                    {[reason(s, type.id, state.ways), suggestionMeta[i]?.windNote].filter(Boolean).join(' · ')}
+                                                </span>
                                             </button>
                                         </li>
                                     ))}
