@@ -127,7 +127,7 @@ try {
     await page.waitForFunction(() => JSON.parse(localStorage.draft).route?.stops?.length === 3)
     const rows = await names()
     assert.equal(rows.length, 3)
-    await page.click('.points li:nth-child(3) button')
+    await page.click('.points li:nth-child(3) button[aria-label*="entfernen"]')
     await page.waitForFunction(() => JSON.parse(localStorage.draft).route?.stops?.length === 2)
     assert.equal((await names()).length, 2)
     ok(`point list, with removing: ${rows.join(' / ')}`)
@@ -189,7 +189,7 @@ try {
     assert.equal(await page.$$eval('.rides li', l => l.length), 1)
     ok('GPX import with timestamps becomes a ridden tour')
 
-    await page.click('.tour .button.icon')
+    await page.click('.tour .button.icon[title="Löschen"]')
     await page.waitForFunction(() => document.querySelectorAll('.tour').length === 1)
     await click('Rückgängig')
     await page.waitForFunction(() => document.querySelectorAll('.tour').length === 2)
