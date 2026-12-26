@@ -280,6 +280,60 @@ input[type='range'] {
     gap: 8px;
     align-items: center;
 }
+.sync-wrap {
+    position: relative;
+}
+.sync-btn.sync-offline {
+    color: var(--road);
+}
+.sync-btn.sync-error,
+.sync-btn.sync-unauthorized {
+    color: #ffa48c;
+}
+.spin {
+    animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+.sync-pop {
+    position: absolute;
+    z-index: 15;
+    top: calc(100% + 8px);
+    right: 0;
+    width: min(290px, calc(100vw - 24px));
+    display: grid;
+    gap: 12px;
+    padding: 14px 16px;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--ink);
+    box-shadow: 0 8px 28px #0005;
+}
+.sync-head {
+    display: grid;
+    gap: 2px;
+}
+.sync-head span {
+    font-size: 15px;
+}
+.sync-pop .link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    font-size: 14px;
+}
+.sync-token-form {
+    display: grid;
+    gap: 8px;
+}
+.sync-token-form input {
+    width: 100%;
+}
 .top :focus-visible,
 .deep :focus-visible,
 .hero :focus-visible {

@@ -31,7 +31,7 @@
 
 ## Why BikeTourPlanner?
 
-- **100% Self-Hosted & Worldwide Coverage:** Runs locally on your PC or on your NAS via Portainer/Docker Compose — drop in any 5×5° BRouter `.rd5` tiles with zero graph import step (Europe ~3 GB, world ~9.4 GB). Saved tours live in browser IndexedDB with full JSON backup & restore.
+- **100% Self-Hosted, Worldwide & Multi-Device Sync:** Runs locally on your PC or on your NAS via Portainer/Docker Compose — drop in any 5×5° BRouter `.rd5` tiles with zero graph import step (Europe ~3 GB, world ~9.4 GB). Tours are offline-first in browser IndexedDB (with JSON backup/restore) and automatically sync across desktop & phone via the lightweight NAS sync sidecar (`nas/sync.mjs`, ~25 MB RAM).
 - **Sketch-to-Route & Tap-to-Route:** Draw freehand with mouse, pen, or one finger (two fingers pan/zoom), or tap exact waypoints. Drag points to adjust, tap again to remove, and tune a single **fidelity slider** between good roads and hugging your line — BRouter automatically prunes dead-end detours (`correctMisplacedViaPoints`) and unreachable via points are skipped.
 - **Smart Route Discovery:** Generate **Loop**, **Out & Back**, or **One-Way** suggestions across 12 compass headings and round/narrow ellipse shapes, automatically length-corrected and ranked by distance, climbing, retraced overlap, and ride-type fit.
 - **7 Ride Types & 5 Way Preferences:** *Tour, Schnell, Hügelig, Gravel, Kriterium, Zeitfahren, Genuss* — each overrides cost factors on the single BRouter profile [`routing/profiles/ride.brf`](routing/profiles/ride.brf). Combine with way filters (*avoid busy roads* using road class + BRouter traffic estimates, *side roads only*, *max cycleway*, *cycleways only*) with honest percentage reporting.
@@ -91,7 +91,7 @@ npm run dev
 
 ### Option C — Docker Compose / Portainer / NAS (Direct Repo Build)
 
-`nas/` builds **BRouter 1.7.11** (`eclipse-temurin:21-jre-jammy`, ~1 GB heap) and **nginx** (`nginx:stable-alpine`) directly from GitHub via [`nas/Dockerfile`](nas/Dockerfile) — nothing needs to be copied manually to the NAS:
+`nas/` builds **BRouter 1.7.11** (`eclipse-temurin:21-jre-jammy`, ~1 GB heap), **sync** (`nas/sync.mjs`, zero-dep Node tour sync, ~25 MB RAM), and **nginx** (`nginx:stable-alpine`) directly from GitHub via [`nas/Dockerfile`](nas/Dockerfile) — nothing needs to be copied manually to the NAS:
 
 1. In Portainer: **Stacks → Add stack**, name `biketourplanner-brouter`, build method **Repository**.
 2. Repository URL: `https://github.com/punkueberfall/BikeTourPlanner`, reference `refs/heads/main`, compose path `nas/docker-compose.yml`.
@@ -130,7 +130,7 @@ Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbs
 ```powershell
 cd web
 npm run typecheck         # TypeScript-Check
-npm test                  # 52 Unit- & Architekturtests (Vitest)
+npm test                  # 56 Unit-, Sync- & Architekturtests (Vitest)
 npm run build             # Produktions-Build + PWA Service Worker
 npm run test:live         # 19 Live-Routing-Tests gegen laufenden BRouter-Server
 npm run check             # Headless-Chrome-E2E: GPX, Undo, Offline, Install, Touch
@@ -175,6 +175,7 @@ BikeTourPlanner has **no built-in authentication** — it is designed for `local
 | --- | --- | --- |
 | `TILES` | Western/Central EU + Taiwan | Space-separated 5×5° BRouter `.rd5` tile names auto-downloaded on NAS startup. |
 | `MAX_SECONDS` | `20` | Per-route BRouter time limit in seconds on the NAS (`routing/serve.ps1` uses `8 s` locally). |
+| `SYNC_TOKEN` | *(empty)* | Optional bearer token for `nas/sync.mjs` (`/api/tours/*`) if not behind Cloudflare Access. |
 | `BIKETOUR_PORT` | `8788` | Host HTTP port exposed by `biketourplanner-brouter-web` (nginx). |
 | `BROUTER_HEAP` | `2g` | Local `routing/serve.ps1` JVM heap size (`-Xmx`). |
 | `BROUTER_URL` | `http://localhost:17777` | BRouter upstream target for Vite dev/preview `/brouter` proxy and `test:live`. |

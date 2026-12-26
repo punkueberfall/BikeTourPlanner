@@ -10,6 +10,14 @@ FROM nginx:stable-alpine AS web
 COPY nas/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/dist /usr/share/nginx/html
 
+FROM node:26-slim AS sync
+WORKDIR /app
+COPY nas/sync.mjs .
+RUN mkdir -p /data && chown node:node /data
+USER node
+EXPOSE 8790
+CMD ["node", "sync.mjs"]
+
 FROM alpine:3 AS brouter
 WORKDIR /brouter
 RUN wget -q https://github.com/abrensch/brouter/releases/download/v1.7.11/brouter-1.7.11.zip \

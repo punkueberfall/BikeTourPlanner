@@ -2,9 +2,10 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
-// same-origin path to BRouter: no CORS, and the app works from any host name
+// same-origin path to BRouter (and optional local sync server): no CORS, works from any host name
 const proxy = {
     '/brouter': { target: process.env.BROUTER_URL ?? 'http://localhost:17777', changeOrigin: true },
+    ...(process.env.SYNC_URL ? { '/api': { target: process.env.SYNC_URL, changeOrigin: true } } : {}),
 }
 
 export default defineConfig({
@@ -44,7 +45,7 @@ export default defineConfig({
             workbox: {
                 globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
                 maximumFileSizeToCacheInBytes: 3_000_000,
-                navigateFallbackDenylist: [/^\/brouter/, /^\/cdn-cgi\//],
+                navigateFallbackDenylist: [/^\/brouter/, /^\/api\//, /^\/cdn-cgi\//],
                 runtimeCaching: [
                     {
                         // map style, tiles, glyphs and hillshade that were viewed once stay available offline

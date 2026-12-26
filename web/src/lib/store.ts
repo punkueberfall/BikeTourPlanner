@@ -6,6 +6,8 @@ export interface Tour {
     id: string
     name: string
     createdAt: string
+    /** last modification timestamp (ISO); falls back to createdAt for older tours */
+    updatedAt?: string
     typeId: string
     strokes: Stroke[]
     fidelity: number
@@ -70,13 +72,14 @@ const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\
 const isLonLat = (p: unknown): p is Point2 =>
     Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90
 
-function isTour(t: unknown): t is Tour {
+export function isTour(t: unknown): t is Tour {
     if (!isRecord(t)) return false
     if (
         typeof t.id !== 'string' ||
         !t.id.length ||
         typeof t.name !== 'string' ||
         !isDate(t.createdAt) ||
+        (t.updatedAt !== undefined && !isDate(t.updatedAt)) ||
         typeof t.typeId !== 'string' ||
         !isNumber(t.fidelity) ||
         t.fidelity < 0 ||
@@ -159,6 +162,60 @@ export function saveViewport(viewport: Viewport) {
     if (!isLonLat(viewport.center) || !isNumber(viewport.zoom) || viewport.zoom < 1 || viewport.zoom > 20) return
     try {
         localStorage.setItem('viewport', JSON.stringify(viewport))
+    } catch {
+        // private mode or full storage
+    }
+}
+
+export function loadDeletedTours(): Record<string, string> {
+    try {
+        const raw: unknown = JSON.parse(localStorage.getItem('deleted-tours') ?? '{}')
+        if (!isRecord(raw)) return {}
+        const out: Record<string, string> = {}
+        for (const [k, v] of Object.entries(raw)) if (isDate(v)) out[k] = v
+        return out
+    } catch {
+        return {}
+    }
+}
+
+export function saveDeletedTours(deleted: Record<string, string>) {
+    try {
+        localStorage.setItem('deleted-tours', JSON.stringify(deleted))
+    } catch {
+        // private mode or full storage
+    }
+}
+
+export function loadSyncToken(): string {
+    try {
+        return localStorage.getItem('sync-token') ?? ''
+    } catch {
+        return ''
+    }
+}
+
+export function saveSyncToken(token: string) {
+    try {
+        if (token.trim()) localStorage.setItem('sync-token', token.trim())
+        else localStorage.removeItem('sync-token')
+    } catch {
+        // private mode or full storage
+    }
+}
+
+export function loadRiderUpdatedAt(): string {
+    try {
+        const v = localStorage.getItem('rider-updated-at') ?? ''
+        return isDate(v) ? v : ''
+    } catch {
+        return ''
+    }
+}
+
+export function saveRiderUpdatedAt(iso: string) {
+    try {
+        localStorage.setItem('rider-updated-at', iso)
     } catch {
         // private mode or full storage
     }

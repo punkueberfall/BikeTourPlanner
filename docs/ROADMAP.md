@@ -28,14 +28,13 @@
 - **NAS Security, CF Access & CI Guardrails ([#5](https://github.com/punkueberfall/BikeTourPlanner/issues/5), [#6](https://github.com/punkueberfall/BikeTourPlanner/issues/6)):** Added nginx security headers, `limit_req`, `client_max_body_size`, Docker healthchecks, `/^\/cdn-cgi\//` SW `navigateFallbackDenylist`, `.github/workflows/ci.yml`, `architecture.test.ts` (zero React in `lib/`, zero circular imports), and strict `parseBackup` validation (52 unit tests passing).
 - **Resilience & Usability Polish ([#7](https://github.com/punkueberfall/BikeTourPlanner/issues/7), [#8](https://github.com/punkueberfall/BikeTourPlanner/issues/8), [#9](https://github.com/punkueberfall/BikeTourPlanner/issues/9)):** Added React `ErrorBoundary`, debounced draft persistence + capped 50-step undo history, extracted `ui/planner/Controls.tsx`, added `touch-action: manipulation`, ≥ 40–44 px touch targets, scroll containment (`overscroll-behavior: contain`, `scrollbar-gutter: stable`), tactile press feedback, reactive `useMediaQuery` for `RouteHero`, mobile bottom-sheet scrim + `Escape` dismiss, controlled weight input, and saved/unsaved state indicator.
 - **Named Climbs, Place Search & Live-Wind Physics ([#11](https://github.com/punkueberfall/BikeTourPlanner/issues/11), [#10](https://github.com/punkueberfall/BikeTourPlanner/issues/10)):** Keyless Photon pass/summit & destination naming (cached in `route.placeNames` & shown on major climbs in `RouteHero` + full climb list in `RouteDetail`), keyless Photon place/pass search in Planner, and opt-in Open-Meteo headwind/tailwind + temperature adjustment in `RouteDetail`.
+- **Optional Self-Hosted NAS Tour Sync ([#10](https://github.com/punkueberfall/BikeTourPlanner/issues/10)):** Zero-dependency Node sync sidecar (`nas/sync.mjs`, atomic JSON + 3 rotating backups, optional `SYNC_TOKEN`, Docker volume `tours:/data`), offline-first per-tour LWW merge with `rides`/`placeNames` union & 90-day tombstones (`web/src/lib/sync.ts`), and an unobtrusive Cloud status & diagnostics popover in the header (auto-hidden when running locally without a sync server; 56 tests passing).
 
 ---
 
-## Upcoming Roadmap (Open Issues)
+## Upcoming Roadmap
 
-| Priority | Issue | Category | Milestone Scope |
-| :---: | :---: | --- | --- |
-| **Planned** | [#10](https://github.com/punkueberfall/BikeTourPlanner/issues/10) | `bike-feature`, `roadmap` | **Optional Self-Hosted NAS Tour Sync:** Lightweight opt-in sync sidecar behind nginx + Cloudflare Access so saved tours stay synced between desktop and phone without manual JSON backups. |
+All planned architecture, hardening, usability, and cycling-feature issues (`#1`–`#11`) are complete! New ideas and bug reports are tracked in [GitHub Issues](https://github.com/punkueberfall/BikeTourPlanner/issues).
 
 ---
 

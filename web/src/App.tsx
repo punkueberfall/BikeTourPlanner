@@ -4,10 +4,27 @@ import { useRegisterSW } from 'virtual:pwa-register/react'
 import { km } from './lib/format'
 import { rideType } from './lib/rideTypes'
 import { serverReady } from './lib/routing'
-import { deleteTour, loadSettings, loadTours, newId, putTours, saveSettings, type Settings, type Tour } from './lib/store'
+import {
+    deleteTour,
+    loadDeletedTours,
+    loadRiderUpdatedAt,
+    loadSettings,
+    loadSyncToken,
+    loadTours,
+    newId,
+    putTours,
+    saveDeletedTours,
+    saveRiderUpdatedAt,
+    saveSettings,
+    saveSyncToken,
+    type Settings,
+    type Tour,
+} from './lib/store'
+import { mergeSync, syncWithServer, type SyncPayload } from './lib/sync'
 import type { Notify } from './ui/bits'
 import Planner from './ui/Planner'
 import RouteDetail from './ui/RouteDetail'
+import SyncStatus, { type SyncStatusState } from './ui/SyncStatus'
 import Tours from './ui/Tours'
 import { usePlanner } from './usePlanner'
 
@@ -56,14 +73,24 @@ function useDark(theme: Settings['theme']): boolean {
     return theme === 'auto' ? system : theme === 'dark'
 }
 
+const timeNow = () => new Date().toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })
+
 export default function App() {
     const hash = useHash()
     const planner = usePlanner()
     const [settings, setSettings] = useState(loadSettings)
+    const settingsRef = useRef(settings)
+    settingsRef.current = settings
     const dark = useDark(settings.theme)
     const [tours, setTours] = useState<Tour[] | null>(null)
     const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null)
     const [install, setInstall] = useState<InstallEvent | null>(null)
+    const [syncToken, setSyncToken] = useState(loadSyncToken)
+    const syncTokenRef = useRef(syncToken)
+    syncTokenRef.current = syncToken
+    const [syncStatus, setSyncStatus] = useState<SyncStatusState>({ mode: 'unknown', message: '', lastSync: null })
+    const syncTimer = useRef(0)
+    const syncing = useRef(false)
     const hideToast = useRef(0)
     const { needRefresh, updateServiceWorker } = useRegisterSW()
 
@@ -73,12 +100,102 @@ export default function App() {
         hideToast.current = window.setTimeout(() => setToast(null), 7000)
     }, [])
 
+    const runSync = useCallback(async (overrideToken?: string) => {
+        if (syncing.current) return
+        if (!navigator.onLine) {
+            setSyncStatus(s =>
+                s.mode === 'unknown' || s.mode === 'unavailable'
+                    ? s
+                    : { ...s, mode: 'offline', message: 'Offline — Änderungen warten.' },
+            )
+            return
+        }
+        syncing.current = true
+        setSyncStatus(s => (s.mode === 'unavailable' ? s : { ...s, mode: 'syncing' }))
+        try {
+            const localTours = await loadTours()
+            const localDeleted = loadDeletedTours()
+            const riderUpdatedAt = loadRiderUpdatedAt()
+            const cur = settingsRef.current
+            const payload: SyncPayload = {
+                version: 1,
+                tours: localTours,
+                deleted: localDeleted,
+                ...(riderUpdatedAt ? { rider: { ftp: cur.ftp, weight: cur.weight, updatedAt: riderUpdatedAt } } : {}),
+            }
+            const res = await syncWithServer(payload, overrideToken ?? syncTokenRef.current)
+            if (res.status === 'unavailable') {
+                setSyncStatus({ mode: 'unavailable', message: '', lastSync: null })
+                return
+            }
+            if (res.status === 'unauthorized') {
+                setSyncStatus(s => ({ ...s, mode: 'unauthorized', message: res.message }))
+                return
+            }
+            if (res.status === 'auth-expired') {
+                setSyncStatus(s => ({ ...s, mode: 'error', message: res.message }))
+                return
+            }
+            if (res.status === 'error') {
+                setSyncStatus(s => ({ ...s, mode: res.offline ? 'offline' : 'error', message: res.message }))
+                return
+            }
+            // Re-merge against latest local IDB in case user edited mid-flight
+            const freshLocal = await loadTours()
+            const freshDeleted = loadDeletedTours()
+            const merged = mergeSync(
+                { version: 1, tours: freshLocal, deleted: freshDeleted, rider: payload.rider },
+                res.payload,
+            )
+            const keepIds = new Set(merged.tours.map(t => t.id))
+            const toDelete = freshLocal.filter(t => !keepIds.has(t.id))
+            if (merged.tours.length) await putTours(merged.tours)
+            for (const d of toDelete) await deleteTour(d.id)
+            saveDeletedTours(merged.deleted)
+            setTours(await loadTours())
+            if (merged.rider && merged.rider.updatedAt > loadRiderUpdatedAt()) {
+                const next = { ...settingsRef.current, ftp: merged.rider.ftp, weight: merged.rider.weight }
+                setSettings(next)
+                saveSettings(next)
+                saveRiderUpdatedAt(merged.rider.updatedAt)
+            }
+            setSyncStatus({ mode: 'ok', message: '', lastSync: timeNow() })
+        } finally {
+            syncing.current = false
+        }
+    }, [])
+
+    const scheduleSync = useCallback(() => {
+        window.clearTimeout(syncTimer.current)
+        syncTimer.current = window.setTimeout(() => runSync(), 1000)
+    }, [runSync])
+
     useEffect(() => {
-        loadTours().then(setTours, () => {
-            setTours([])
-            notify('Deine Touren lassen sich nicht lesen. Im privaten Modus sperrt der Browser den Speicher.')
-        })
-    }, [notify])
+        loadTours().then(
+            loaded => {
+                setTours(loaded)
+                runSync()
+            },
+            () => {
+                setTours([])
+                notify('Deine Touren lassen sich nicht lesen. Im privaten Modus sperrt der Browser den Speicher.')
+            },
+        )
+    }, [notify, runSync])
+
+    useEffect(() => {
+        const onOnline = () => runSync()
+        const onVisible = () => {
+            if (document.visibilityState === 'visible') runSync()
+        }
+        window.addEventListener('online', onOnline)
+        document.addEventListener('visibilitychange', onVisible)
+        return () => {
+            window.clearTimeout(syncTimer.current)
+            window.removeEventListener('online', onOnline)
+            document.removeEventListener('visibilitychange', onVisible)
+        }
+    }, [runSync])
 
     useEffect(() => {
         const keep = (e: Event) => {
@@ -93,15 +210,31 @@ export default function App() {
         const next = { ...settings, ...patch }
         setSettings(next)
         saveSettings(next)
+        if (patch.ftp !== undefined || patch.weight !== undefined) {
+            saveRiderUpdatedAt(new Date().toISOString())
+            scheduleSync()
+        }
     }
 
     /** Writes first and shows the change only once it is stored. */
     const store = async (changed: Tour[]): Promise<boolean> => {
         try {
-            await putTours(changed)
+            const now = new Date().toISOString()
+            const stamped = changed.map(t => ({ ...t, updatedAt: now }))
+            await putTours(stamped)
+            const deleted = loadDeletedTours()
+            let touchedDeleted = false
+            for (const t of stamped) {
+                if (deleted[t.id]) {
+                    delete deleted[t.id]
+                    touchedDeleted = true
+                }
+            }
+            if (touchedDeleted) saveDeletedTours(deleted)
             setTours(await loadTours())
             // ask the browser not to evict the tours when storage runs low
             navigator.storage?.persist?.()
+            scheduleSync()
             return true
         } catch {
             notify('Speichern hat nicht geklappt. Der Speicher des Browsers ist voll oder gesperrt.')
@@ -112,7 +245,11 @@ export default function App() {
     const remove = async (tour: Tour) => {
         try {
             await deleteTour(tour.id)
+            const deleted = loadDeletedTours()
+            deleted[tour.id] = new Date().toISOString()
+            saveDeletedTours(deleted)
             setTours(await loadTours())
+            scheduleSync()
             notify(`„${tour.name}“ gelöscht.`, { label: 'Rückgängig', run: () => store([tour]) })
         } catch {
             notify('Löschen hat nicht geklappt.')
@@ -125,9 +262,11 @@ export default function App() {
         const existing = tours?.find(t => t.id === tourId)
         // a ridden tour is history: a changed route becomes a new tour, so the statistics stay true
         const replace = existing && (!existing.rides.length || existing.route === route)
+        const now = new Date().toISOString()
         const tour: Tour = {
             id: replace ? existing.id : newId(),
-            createdAt: replace ? existing.createdAt : new Date().toISOString(),
+            createdAt: replace ? existing.createdAt : now,
+            updatedAt: now,
             rides: replace ? existing.rides : [],
             name: name.trim() || `${rideType(typeId).name} ${km(route.distance)}`,
             typeId,
@@ -264,6 +403,15 @@ export default function App() {
                             <Download size={18} /> Installieren
                         </button>
                     )}
+                    <SyncStatus
+                        status={syncStatus}
+                        token={syncToken}
+                        onToken={t => {
+                            setSyncToken(t)
+                            saveSyncToken(t)
+                        }}
+                        onSync={runSync}
+                    />
                     <button
                         className="icon"
                         onClick={() => changeSettings({ theme: theme.next })}
