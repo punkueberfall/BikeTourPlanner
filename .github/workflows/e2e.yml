@@ -24,7 +24,7 @@ jobs:
 
       - name: Cache BRouter 1.7.11 & E15_N45 tile
         id: brouter-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             routing/vendor/brouter-1.7.11
