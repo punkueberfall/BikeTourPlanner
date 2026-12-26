@@ -153,4 +153,57 @@ describe('nas/sync.mjs HTTP sidecar', () => {
             rmSync(dir, { recursive: true, force: true })
         }
     })
+
+    it('isolates multiple Cloudflare Access users into separate tour stores', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'biketour-multiuser-'))
+        const server = createSyncServer({ dataDir: dir, primaryUser: 'stefan@example.com' })
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+        const { port } = server.address() as AddressInfo
+        const base = `http://127.0.0.1:${port}`
+        const now = new Date().toISOString()
+
+        try {
+            // Stefan uploads Tour A
+            const rStefan = await fetch(`${base}/api/tours/sync`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Cf-Access-Authenticated-User-Email': 'Stefan@Example.com',
+                },
+                body: JSON.stringify({
+                    version: 1,
+                    tours: [tour({ id: 'stefan-1', name: 'Stefans Runde', updatedAt: now })],
+                    deleted: {},
+                }),
+            })
+            expect(rStefan.status).toBe(200)
+            expect(rStefan.headers.get('x-sync-user')).toBe('stefan@example.com')
+
+            // Kasimir uploads Tour B -> must NOT see Stefan's tour!
+            const rKasimir = await fetch(`${base}/api/tours/sync`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Cf-Access-Authenticated-User-Email': 'kasimir@example.com',
+                },
+                body: JSON.stringify({
+                    version: 1,
+                    tours: [tour({ id: 'kasimir-1', name: 'Kasimirs Runde', updatedAt: now })],
+                    deleted: {},
+                }),
+            })
+            expect(rKasimir.status).toBe(200)
+            expect(rKasimir.headers.get('x-sync-user')).toBe('kasimir@example.com')
+            const kData = (await rKasimir.json()) as SyncPayload
+            expect(kData.tours.map(t => t.id)).toEqual(['kasimir-1'])
+
+            // Headerless LAN access shares PRIMARY_USER (Stefan), never Kasimir
+            const rLan = await fetch(`${base}/api/tours`)
+            const lanData = (await rLan.json()) as SyncPayload
+            expect(lanData.tours.map(t => t.id)).toEqual(['stefan-1'])
+        } finally {
+            server.close()
+            rmSync(dir, { recursive: true, force: true })
+        }
+    })
 })

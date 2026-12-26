@@ -1,7 +1,7 @@
-import { timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createClosuresProxy } from './closures.mjs'
 import { createTileManager } from './tiles.mjs'
@@ -9,6 +9,7 @@ import { createTileManager } from './tiles.mjs'
 const MAX_BODY_BYTES = 20 * 1024 * 1024
 const TOMBSTONE_TTL_MS = 90 * 24 * 3600 * 1000
 const WAYS_SET = new Set(['any', 'quiet', 'side', 'bike', 'bikeonly'])
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const isRecord = v => !!v && typeof v === 'object' && !Array.isArray(v)
 const isNumber = v => typeof v === 'number' && Number.isFinite(v)
@@ -150,9 +151,25 @@ async function readBody(req) {
     return Buffer.concat(chunks).toString('utf8')
 }
 
+export function extractCfUser(headers) {
+    const raw = headers['cf-access-authenticated-user-email']
+    const val = Array.isArray(raw) ? raw[0] : raw
+    if (typeof val !== 'string') return ''
+    const email = val.trim().toLowerCase()
+    return EMAIL_RE.test(email) ? email : ''
+}
+
+export function userStoreFile(dataDir, email, primaryUser = '') {
+    const primary = primaryUser.trim().toLowerCase()
+    if (!email || (primary && email === primary)) return join(dataDir, 'tours.json')
+    const hash = createHash('sha256').update(email).digest('hex').slice(0, 24)
+    return join(dataDir, 'users', `${hash}.json`)
+}
+
 export function createSyncServer({
     dataDir = process.env.DATA_DIR || '/data',
     token = process.env.SYNC_TOKEN || '',
+    primaryUser = process.env.PRIMARY_USER || '',
     tomtomKey = process.env.TOMTOM_API_KEY || '',
     brouterUpstream = process.env.BROUTER_UPSTREAM || '',
     segmentsDir = process.env.SEGMENTS_DIR || '',
@@ -160,34 +177,40 @@ export function createSyncServer({
     autoDownloadTiles = process.env.AUTO_DOWNLOAD_TILES !== 'false',
     fetchImpl = globalThis.fetch,
 } = {}) {
-    const file = join(dataDir, 'tours.json')
     const tiles = createTileManager({ segmentsDir, tileBaseUrl, enabled: autoDownloadTiles, fetchImpl })
     const closures = createClosuresProxy({ tomtomKey, fetchImpl })
-    let cached = null
-    let etag = ''
-    let queue = Promise.resolve()
 
-    const serialize = async () => {
-        const body = JSON.stringify(cached)
-        etag = `W/"${body.length}-${Buffer.from(body).reduce((a, b) => (a * 31 + b) >>> 0, 0).toString(16)}"`
-        return body
+    /** Per-user store cache & serialized write queue keyed by resolved file path. */
+    const stores = new Map()
+    const getStore = file => {
+        let entry = stores.get(file)
+        if (!entry) {
+            entry = { cached: null, etag: '', queue: Promise.resolve() }
+            stores.set(file, entry)
+        }
+        return entry
     }
 
-    const load = async () => {
-        if (cached) return cached
+    const computeEtag = body =>
+        `W/"${body.length}-${Buffer.from(body).reduce((a, b) => (a * 31 + b) >>> 0, 0).toString(16)}"`
+
+    const load = async file => {
+        const entry = getStore(file)
+        if (entry.cached) return entry
         try {
             const raw = JSON.parse(await readFile(file, 'utf8'))
-            cached = validatePayload(raw) ?? { version: 1, tours: [], deleted: {} }
+            entry.cached = validatePayload(raw) ?? { version: 1, tours: [], deleted: {} }
         } catch {
-            cached = { version: 1, tours: [], deleted: {} }
+            entry.cached = { version: 1, tours: [], deleted: {} }
         }
-        await serialize()
-        return cached
+        entry.etag = computeEtag(JSON.stringify(entry.cached))
+        return entry
     }
 
-    const persist = async next => {
-        await mkdir(dataDir, { recursive: true })
-        // Rotate up to 3 backups before replacing tours.json
+    const persist = async (file, next) => {
+        const entry = getStore(file)
+        await mkdir(dirname(file), { recursive: true })
+        // Rotate up to 3 backups before replacing the user's file
         for (const n of [2, 1]) {
             await copyFile(`${file}.${n}`, `${file}.${n + 1}`).catch(() => {})
         }
@@ -196,9 +219,9 @@ export function createSyncServer({
         const body = JSON.stringify(next)
         await writeFile(tmp, body, 'utf8')
         await rename(tmp, file)
-        cached = next
-        await serialize()
-        return body
+        entry.cached = next
+        entry.etag = computeEtag(body)
+        return { body, etag: entry.etag }
     }
 
     const respond = (res, status, body, extraHeaders = {}) => {
@@ -251,30 +274,36 @@ export function createSyncServer({
             closures.fetchClosures(url.searchParams.get('bbox')).then(r => respond(res, r.status, JSON.stringify(r.body)))
             return
         }
+
+        const cfUser = extractCfUser(req.headers)
+        const file = userStoreFile(dataDir, cfUser, primaryUser)
+        const userHeader = cfUser ? { 'X-Sync-User': cfUser } : {}
+        const entry = getStore(file)
+
         if (url.pathname === '/api/tours' && req.method === 'GET') {
-            queue = queue.then(async () => {
-                await load()
-                if (req.headers['if-none-match'] === etag) {
-                    res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-store' })
+            entry.queue = entry.queue.then(async () => {
+                const loaded = await load(file)
+                if (req.headers['if-none-match'] === loaded.etag) {
+                    res.writeHead(304, { ETag: loaded.etag, 'Cache-Control': 'no-store', ...userHeader })
                     res.end()
                     return
                 }
-                respond(res, 200, JSON.stringify(cached), { ETag: etag })
+                respond(res, 200, JSON.stringify(loaded.cached), { ETag: loaded.etag, ...userHeader })
             })
             return
         }
         if (url.pathname === '/api/tours/sync' && req.method === 'POST') {
-            queue = queue.then(async () => {
+            entry.queue = entry.queue.then(async () => {
                 try {
                     const text = await readBody(req)
                     const parsed = validatePayload(JSON.parse(text))
                     if (!parsed) return respond(res, 400, JSON.stringify({ error: 'Invalid sync payload' }))
-                    const current = await load()
-                    const before = JSON.stringify(current)
-                    const merged = mergePayloads(current, parsed)
+                    const loaded = await load(file)
+                    const before = JSON.stringify(loaded.cached)
+                    const merged = mergePayloads(loaded.cached, parsed)
                     const after = JSON.stringify(merged)
-                    const body = after !== before ? await persist(merged) : after
-                    respond(res, 200, body, { ETag: etag })
+                    const saved = after !== before ? await persist(file, merged) : { body: after, etag: loaded.etag }
+                    respond(res, 200, saved.body, { ETag: saved.etag, ...userHeader })
                 } catch (e) {
                     const status = e?.status === 413 ? 413 : 400
                     respond(res, status, JSON.stringify({ error: status === 413 ? 'Payload too large' : 'Invalid JSON' }))

@@ -183,6 +183,7 @@ BikeTourPlanner has **no built-in authentication** — it is designed for `local
 | `MIN_FREE_DISK_MB` | `500` | Minimum free disk space required on the `tiles` volume before auto-downloading a new `.rd5` tile. |
 | `MAX_SECONDS` | `20` | Per-route BRouter time limit in seconds on the NAS (`routing/serve.ps1` uses `8 s` locally). |
 | `SYNC_TOKEN` | *(empty)* | Optional bearer token for `nas/sync.mjs` (`/api/tours/*`, `/api/closures`) if not behind Cloudflare Access. |
+| `PRIMARY_USER` | *(empty)* | Optional email to link one Cloudflare Access user to the LAN `tours.json` file; all other CF Access users are automatically isolated in `users/<hash>.json`. |
 | `TOMTOM_API_KEY` | *(empty)* | Optional free TomTom key (2,500 req/day, same as Ortinga Drive) for live European pass & road closures (`GET /api/closures`, 10-min cache). |
 | `BIKETOUR_PORT` | `8788` | Host HTTP port exposed by `biketourplanner-brouter-web` (nginx). |
 | `BROUTER_HEAP` | `2g` | Local `routing/serve.ps1` JVM heap size (`-Xmx`). |

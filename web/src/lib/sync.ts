@@ -14,7 +14,7 @@ export interface SyncPayload {
 }
 
 export type SyncResult =
-    | { status: 'ok'; payload: SyncPayload }
+    | { status: 'ok'; payload: SyncPayload; user?: string }
     | { status: 'unavailable' }
     | { status: 'auth-expired'; message: string }
     | { status: 'unauthorized'; message: string }
@@ -130,5 +130,6 @@ export async function syncWithServer(local: SyncPayload, token = '', signal?: Ab
     const json = await response.json().catch(() => null)
     const payload = parseSyncPayload(json)
     if (!payload) return { status: 'error', message: 'Ungültige Antwort vom Sync-Server.', offline: false }
-    return { status: 'ok', payload }
+    const user = response.headers?.get('X-Sync-User')?.trim() || undefined
+    return { status: 'ok', payload, user }
 }

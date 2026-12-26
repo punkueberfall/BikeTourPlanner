@@ -159,7 +159,7 @@ export default function App() {
                 saveSettings(next)
                 saveRiderUpdatedAt(merged.rider.updatedAt)
             }
-            setSyncStatus({ mode: 'ok', message: '', lastSync: timeNow() })
+            setSyncStatus({ mode: 'ok', message: '', lastSync: timeNow(), user: res.user })
         } finally {
             syncing.current = false
         }

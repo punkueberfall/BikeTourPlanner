@@ -7,6 +7,7 @@ export interface SyncStatusState {
     mode: SyncUiMode
     message: string
     lastSync: string | null
+    user?: string
 }
 
 interface Props {
@@ -86,6 +87,7 @@ export default function SyncStatus({ status, token, onToken, onSync }: Props) {
                                   ? 'Synchronisiere …'
                                   : status.message}
                         </span>
+                        {status.user && <span className="dim">{status.user}</span>}
                     </p>
                     {editToken ? (
                         <form
