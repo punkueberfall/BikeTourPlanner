@@ -16,7 +16,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ClimbApproach } from '../lib/approaches'
 import type { RouteWarning } from '../lib/closures'
 import { compass, dec, hm, km } from '../lib/format'
-import type { Point2, Point3 } from '../lib/routing'
+import type { Point2, Point3, Stop } from '../lib/routing'
 import type { Stroke } from '../lib/sketch'
 import { loadViewport, saveViewport } from '../lib/store'
 import { attachDrawing, collection, lineOf, showStrokes } from './map/drawing'
@@ -36,6 +36,7 @@ interface Props {
     mode: 'draw' | 'pick'
     strokes: Stroke[]
     route: Point3[] | null
+    stops?: Stop[]
     climbs?: MapClimb[]
     warnings?: RouteWarning[]
     alternatives: Point3[][]
@@ -55,6 +56,7 @@ interface Props {
     onTap: (point: Point2) => void
     onRemovePoint: (index: number) => void
     onMovePoint: (index: number, to: Point2) => void
+    onDragRoute?: (origin: Point2, to: Point2) => void
     onSelect: (index: number) => void
     onCentre: (point: Point2) => void
     /** more tools next to the map's own */

@@ -2,7 +2,14 @@ import simplify from '@turf/simplify'
 import { lineString } from '@turf/helpers'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchRoute, RoutingError, type Point2, type Point3, type Route } from './lib/routing'
-import { planSketch, type Stroke } from './lib/sketch'
+import {
+    bendFreehandStrokes,
+    isFreehand,
+    planSketch,
+    reorderStrokes,
+    routeInsertIndex,
+    type Stroke,
+} from './lib/sketch'
 import type { WaysId } from './lib/rideTypes'
 import { storedWays, type Tour } from './lib/store'
 
@@ -183,6 +190,24 @@ export function usePlanner() {
             const { strokes } = latest.current
             const [from] = strokes[index]
             setStrokes(strokes.map(s => (s.length === 1 && s[0][0] === from[0] && s[0][1] === from[1] ? [to] : s)))
+        },
+        /** Reorders waypoints in the point list (drag-and-drop or keyboard). */
+        reorderPoint: (from: number, to: number) => {
+            const next = reorderStrokes(latest.current.strokes, from, to)
+            if (next !== latest.current.strokes) setStrokes(next)
+        },
+        /** Inserts a new waypoint (tap mode) or smoothly bends a freehand/suggested route when dragging the yellow route line. */
+        dragRoute: (origin: Point2, to: Point2) => {
+            const { strokes, route } = latest.current
+            if (!route || !strokes.length) return
+            if (isFreehand(strokes)) {
+                setStrokes(bendFreehandStrokes(strokes, origin, to))
+                return
+            }
+            const at = routeInsertIndex(route.coords, route.stops, strokes, origin)
+            const next = [...strokes]
+            next.splice(at, 0, [to])
+            setStrokes(next)
         },
         reverse: () => setStrokes([...latest.current.strokes].reverse().map(s => [...s].reverse())),
         clear: () => setStrokes([], { tourId: null, name: '' }),

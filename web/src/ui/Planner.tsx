@@ -379,11 +379,16 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                             {!!state.strokes.length && (
                                 <p className="dim">
                                     {freehand
-                                        ? 'Tippe auf einen Punkt oder das Ende einer Linie, um sie zu entfernen.'
-                                        : 'Punkt antippen, um ihn zu entfernen. Ziehen, um ihn zu verschieben.'}
+                                        ? 'Tippe auf einen Punkt oder das Ende einer Linie, um sie zu entfernen. Zieh die gelbe Route zum Anpassen.'
+                                        : 'Punkt antippen zum Entfernen, ziehen zum Verschieben — oder gelbe Route ziehen für einen Zwischenpunkt.'}
                                 </p>
                             )}
-                            <PointList strokes={state.strokes} stops={state.route?.stops} onRemove={remove} />
+                            <PointList
+                                strokes={state.strokes}
+                                stops={state.route?.stops}
+                                onRemove={remove}
+                                onReorder={planner.reorderPoint}
+                            />
                         </section>
                     ) : (
                         <FindPanel
@@ -429,6 +434,7 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                         mode={tab === 'draw' ? 'draw' : 'pick'}
                         strokes={state.strokes}
                         route={state.route?.coords ?? null}
+                        stops={state.route?.stops}
                         climbs={mapClimbs}
                         warnings={warnings}
                         alternatives={alternatives}
@@ -446,6 +452,7 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                         onStroke={planner.addStroke}
                         onRemovePoint={remove}
                         onMovePoint={planner.movePoint}
+                        onDragRoute={planner.dragRoute}
                         onTap={p => {
                             forget()
                             setStart(p)

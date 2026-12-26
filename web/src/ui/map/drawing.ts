@@ -1,12 +1,14 @@
 import type { Feature, FeatureCollection } from 'geojson'
 import type { GeoJSONSource, Map as MapLibre } from 'maplibre-gl'
-import type { Point2, Point3 } from '../../lib/routing'
-import type { Stroke } from '../../lib/sketch'
+import type { Point2, Point3, Stop } from '../../lib/routing'
+import { bendFreehandStrokes, isFreehand, routeInsertIndex, type Stroke } from '../../lib/sketch'
 
 /** a finger shakes more than a mouse */
 const TAP_PIXELS = { mouse: 6, touch: 14 }
 /** how close to a point counts as touching it */
 const GRAB_PIXELS = { mouse: 12, touch: 22 }
+/** how close to the yellow route line counts as grabbing it to insert a via point */
+const ROUTE_GRAB_PIXELS = { mouse: 10, touch: 18 }
 
 export const collection = (features: Feature[]): FeatureCollection => ({ type: 'FeatureCollection', features })
 
@@ -41,16 +43,19 @@ export interface DrawingCallbacks {
     mode: 'draw' | 'pick'
     strokes: Stroke[]
     route: Point3[] | null
+    stops?: Stop[]
     onStroke: (stroke: Stroke) => void
     onTap: (point: Point2) => void
     onRemovePoint: (index: number) => void
     onMovePoint: (index: number, to: Point2) => void
+    onDragRoute?: (origin: Point2, to: Point2) => void
     onSelect: (index: number) => void
 }
 
 /**
  * Freehand drawing with mouse, pen or one finger. Right-click drag pans the map (no 3D rotate).
- * Tapping a point or the end of a line removes it, dragging a point moves it.
+ * Tapping a point or the end of a line removes it, dragging a point moves it, and dragging
+ * directly on the yellow route line inserts/moves a via point (or bends a freehand route).
  * A second finger or holding Space pans the map instead.
  */
 export function attachDrawing(
@@ -65,6 +70,8 @@ export function attachDrawing(
     let far = false
     /** index of the stroke whose point or pin is under the pointer */
     let grabbed = -1
+    /** coordinate on the yellow route line when starting a route-line drag */
+    let grabbedRoute: { origin: Point2; insertAt: number } | null = null
     /** right-mouse drag pan state */
     let rightPan: { id: number; x: number; y: number } | null = null
 
@@ -94,9 +101,28 @@ export function attachDrawing(
         // the last one wins, so tapping the end of a loop opens it again
         return nearest <= reach ? distances.lastIndexOf(nearest) : -1
     }
+    const hitRouteLine = (e: PointerEvent): boolean => {
+        if (!drawing.current) return false
+        const { route, strokes, onDragRoute } = latest.current
+        if (!onDragRoute || !route || route.length < 2 || !strokes.length) return false
+        if (!m.getLayer('route')) return false
+        const box = element.getBoundingClientRect()
+        const x = e.clientX - box.left
+        const y = e.clientY - box.top
+        const r = e.pointerType === 'touch' ? ROUTE_GRAB_PIXELS.touch : ROUTE_GRAB_PIXELS.mouse
+        const hits = m.queryRenderedFeatures(
+            [
+                [x - r, y - r],
+                [x + r, y + r],
+            ],
+            { layers: ['route'] },
+        )
+        return hits.length > 0
+    }
     const cancel = () => {
         if (far) showStrokes(m, latest.current.strokes)
         grabbed = -1
+        grabbedRoute = null
         stroke = []
         origin = null
         far = false
@@ -120,8 +146,15 @@ export function attachDrawing(
         if (e.button !== 0) return
         origin = { x: e.clientX, y: e.clientY }
         far = false
-        stroke = [toPoint(e)]
+        const pt = toPoint(e)
+        stroke = [pt]
         grabbed = pointAt(e)
+        grabbedRoute = null
+        if (grabbed < 0 && hitRouteLine(e)) {
+            const { route, stops, strokes } = latest.current
+            const insertAt = route && !isFreehand(strokes) ? routeInsertIndex(route, stops, strokes, pt) : -1
+            grabbedRoute = { origin: pt, insertAt }
+        }
     }
     const move = (e: PointerEvent) => {
         if (rightPan && e.pointerId === rightPan.id) {
@@ -133,7 +166,7 @@ export function attachDrawing(
             return
         }
         if (!origin && e.pointerType === 'mouse' && e.target === m.getCanvas())
-            m.getCanvas().style.cursor = pointAt(e) >= 0 ? 'grab' : ''
+            m.getCanvas().style.cursor = pointAt(e) >= 0 || hitRouteLine(e) ? 'grab' : ''
         if (!origin || pointers.size !== 1) return
         far ||=
             Math.hypot(e.clientX - origin.x, e.clientY - origin.y) >
@@ -146,6 +179,17 @@ export function attachDrawing(
                 m,
                 strokes.map((s, i) => (i === grabbed ? [toPoint(e)] : s)),
             )
+            return
+        }
+        if (grabbedRoute) {
+            const pt = toPoint(e)
+            if (grabbedRoute.insertAt >= 0) {
+                const preview = [...strokes]
+                preview.splice(grabbedRoute.insertAt, 0, [pt])
+                showStrokes(m, preview)
+            } else {
+                showStrokes(m, bendFreehandStrokes(strokes, grabbedRoute.origin, pt))
+            }
             return
         }
         stroke.push(toPoint(e))
@@ -164,15 +208,19 @@ export function attachDrawing(
         const done = stroke
         const dragged = far
         const point = far && latest.current.strokes[grabbed]?.length !== 1 ? -1 : grabbed
-        const { mode, onStroke, onTap, onSelect, onRemovePoint, onMovePoint } = latest.current
+        const routeDrag = dragged ? grabbedRoute : null
+        const { mode, onStroke, onTap, onSelect, onRemovePoint, onMovePoint, onDragRoute } = latest.current
         if (e.type === 'pointercancel') return cancel()
         grabbed = -1
+        grabbedRoute = null
         origin = null
         stroke = []
         far = false
         if (point >= 0 && drawing.current) {
             if (dragged) onMovePoint(point, toPoint(e))
             else onRemovePoint(point)
+        } else if (routeDrag && drawing.current && onDragRoute) {
+            onDragRoute(routeDrag.origin, toPoint(e))
         } else if (!dragged) {
             const box = element.getBoundingClientRect()
             const [x, y] = [e.clientX - box.left, e.clientY - box.top]

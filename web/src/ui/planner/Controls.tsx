@@ -1,4 +1,4 @@
-import { Search, X } from 'lucide-react'
+import { GripVertical, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { km, percent } from '../../lib/format'
 import { searchPlaces, type PlaceResult } from '../../lib/places'
@@ -75,20 +75,25 @@ export function RangeField({ label, text, min, max, step, value: [from, to], onC
     )
 }
 
-/** Everything the user has set on the map, in riding order. The numbers match the map. */
+/** Everything the user has set on the map, in riding order. Supports drag-and-drop & keyboard reordering. */
 export function PointList({
     strokes,
     stops,
     onRemove,
+    onReorder,
 }: {
     strokes: Stroke[]
     stops?: Stop[]
     onRemove: (index: number) => void
+    onReorder?: (from: number, to: number) => void
 }) {
+    const [dragFrom, setDragFrom] = useState<number | null>(null)
+    const [dragOver, setDragOver] = useState<number | null>(null)
     if (!strokes.length) return null
     const last = strokes.length - 1
+    const canReorder = !!onReorder && strokes.length > 1
     return (
-        <ol className="points" aria-label="Gewählte Punkte">
+        <ol className={`points ${canReorder ? 'points-sortable' : ''}`} aria-label="Gewählte Punkte">
             {strokes.map((stroke, i) => {
                 const [p] = stroke
                 const same = (s?: Stop) => s?.point[0] === p[0] && s.point[1] === p[1]
@@ -99,7 +104,54 @@ export function PointList({
                 const name = line ? 'Gezogene Linie' : (stop ?? stops?.find(same))?.name || role
                 const length = stroke.reduce((sum, q, k) => sum + (k ? metres(stroke[k - 1], q) : 0), 0)
                 return (
-                    <li key={i}>
+                    <li
+                        key={i}
+                        draggable={canReorder}
+                        className={`${dragFrom === i ? 'dragging' : ''} ${dragOver === i && dragFrom !== i ? 'drop-target' : ''}`}
+                        onDragStart={e => {
+                            if (!canReorder) return
+                            setDragFrom(i)
+                            e.dataTransfer.effectAllowed = 'move'
+                            e.dataTransfer.setData('text/plain', String(i))
+                        }}
+                        onDragOver={e => {
+                            if (!canReorder || dragFrom === null) return
+                            e.preventDefault()
+                            e.dataTransfer.dropEffect = 'move'
+                            if (dragOver !== i) setDragOver(i)
+                        }}
+                        onDrop={e => {
+                            if (!canReorder) return
+                            e.preventDefault()
+                            const from = dragFrom ?? Number(e.dataTransfer.getData('text/plain'))
+                            setDragFrom(null)
+                            setDragOver(null)
+                            if (Number.isInteger(from) && from !== i) onReorder(from, i)
+                        }}
+                        onDragEnd={() => {
+                            setDragFrom(null)
+                            setDragOver(null)
+                        }}
+                    >
+                        {canReorder && (
+                            <button
+                                type="button"
+                                className="point-handle"
+                                aria-label={`${role} (${name}) verschieben — Pfeiltasten hoch/runter oder ziehen`}
+                                title="Ziehen oder Pfeiltasten hoch/runter zum Umsortieren"
+                                onKeyDown={e => {
+                                    if (e.key === 'ArrowUp' && i > 0) {
+                                        e.preventDefault()
+                                        onReorder(i, i - 1)
+                                    } else if (e.key === 'ArrowDown' && i < last) {
+                                        e.preventDefault()
+                                        onReorder(i, i + 1)
+                                    }
+                                }}
+                            >
+                                <GripVertical size={16} aria-hidden="true" />
+                            </button>
+                        )}
                         <i className={i === 0 ? 'first' : i === last ? 'last' : ''}>{i + 1}</i>
                         <span>
                             <b>{name}</b>

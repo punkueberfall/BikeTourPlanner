@@ -6,6 +6,7 @@ import { buildProfile, findClimbs, rideTimes } from '../src/lib/profile'
 import RouteHero from '../src/ui/RouteHero'
 import SyncStatus from '../src/ui/SyncStatus'
 import Tours from '../src/ui/Tours'
+import { PointList } from '../src/ui/planner/Controls'
 import { route, tour } from './helpers'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -154,5 +155,24 @@ describe('UI component flows', () => {
         act(() => hitBtn.click())
         expect(onPosition).toHaveBeenCalled()
         expect(host.querySelector('.hero-warning-tip')?.textContent).toContain('Schnee am höchsten Punkt')
+    })
+
+    it('supports keyboard reordering in PointList', () => {
+        const onReorder = vi.fn()
+        act(() => {
+            root.render(
+                <PointList
+                    strokes={[[[15.4, 47.1]], [[15.5, 47.2]], [[15.6, 47.3]]]}
+                    onRemove={vi.fn()}
+                    onReorder={onReorder}
+                />,
+            )
+        })
+        const handles = host.querySelectorAll<HTMLButtonElement>('.point-handle')
+        expect(handles).toHaveLength(3)
+        act(() => {
+            handles[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+        })
+        expect(onReorder).toHaveBeenCalledWith(1, 0)
     })
 })
