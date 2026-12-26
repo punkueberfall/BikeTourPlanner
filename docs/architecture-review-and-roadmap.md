@@ -1,6 +1,6 @@
 # BikeTourPlanner — Architecture Review & Cycling Roadmap
 
-> **Audit & Delivery Date:** 2026-12-26 · **Baseline Branch / Commit:** `main` (`5235156`) · **Test Suite:** 12 unit/integration files / **64 tests passing** (+ 19 live routing tests, Vitest 5.1.2) · **CI:** GitHub Actions green (`typecheck` + `test` + `build`)
+> **Audit & Delivery Date:** 2026-12-26 · **Baseline Branch / Commit:** `main` (`968a3fa`) · **Test Suite:** 12 unit/integration files / **67 tests passing** (+ 19 live routing tests, Vitest 5.1.2) · **CI:** GitHub Actions green (`typecheck` + `test` + `build`)
 
 ---
 
@@ -53,17 +53,17 @@ flowchart LR
 ```
 
 ### Verified Metrics (`v1.2`)
-- **Automated Tests:** `12` test files / **`64` unit, architecture, sync, tile-pipeline & closure tests passing** in `< 1 s` (plus `19` live BRouter integration tests).
+- **Automated Tests:** `12` test files / **`67` unit, architecture, sync, tile-pipeline & closure tests passing** in `< 1 s` (plus `19` live BRouter integration tests).
 - **Production Bundle (`vite build`):**
-  - `dist/assets/index-*.js`: **325.67 kB** (`106.66 kB` gzip) — down from 582 kB on the old GraphHopper branch (`@turf/jsts` removed) despite adding place search, climb naming, climb approaches, live wind, closure checks, and tour sync.
-  - `dist/assets/MapView-*.js`: **1,030.73 kB** (`273.33 kB` gzip) — lazy-loaded.
+  - `dist/assets/index-*.js`: **332.67 kB** (`108.90 kB` gzip) — down from 582 kB on the old GraphHopper branch (`@turf/jsts` removed) despite adding place search, climb naming, climb approaches, live wind/weather, closure checks + profile markers, and multi-user tour sync.
+  - `dist/assets/MapView-*.js`: **1,031.20 kB** (`273.65 kB` gzip) — lazy-loaded.
   - `dist/assets/maplibre-gl-worker-*.js`: **503.70 kB** — dedicated web worker.
   - `dist/assets/Analytics-*.js`: **10.54 kB** (`3.89 kB` gzip) — lazy-loaded.
 
 ### What Is Strong
 - **Enforced architectural boundaries:** `web/test/architecture.test.ts` guarantees `web/src/lib/` stays 100 % React/UI-free and circular-import-free on every CI run.
 - **Zero-import worldwide routing with on-demand `.rd5` pipeline (`nas/tiles.mjs`):** Missing 5×5° tiles download transparently on first route click in any new region (streamed atomically `.part` → `rename`, concurrent-request deduplication, 24 h ocean-404 negative cache, 500 MB free-disk guard).
-- **Resilient, offline-first multi-device sync (`nas/sync.mjs` + `web/src/lib/sync.ts`):** Zero-dependency Node sidecar (~25 MB RAM) with atomic writes, 3 rotating backups, deterministic per-tour LWW merge, ride-date & place-name union, 90-day tombstones, and silent `404` fallback when running locally without a NAS.
+- **Resilient, offline-first multi-user sync (`nas/sync.mjs` + `web/src/lib/sync.ts`):** Zero-dependency Node sidecar (~25 MB RAM) with automatic per-user isolation via Cloudflare Access (`Cf-Access-Authenticated-User-Email` → `users/<sha256>.json`, optional `PRIMARY_USER`), atomic writes, 3 rotating backups, deterministic per-tour LWW merge, ride-date & place-name union, 90-day tombstones, and silent `404` fallback when running locally without a NAS.
 - **Defense-in-depth NAS operations:** Strict `location = /brouter` & `/api/` isolation, security headers, rate limits, Docker healthchecks, SHA-256 verification of BRouter downloads, `/^\/cdn-cgi\//` & `/^\/api\//` Service-Worker denylist, and server-side-only `TOMTOM_API_KEY`.
 
 ---
@@ -84,3 +84,9 @@ flowchart LR
 | [#10](https://github.com/punkueberfall/BikeTourPlanner/issues/10) | **Search, Wind & Sync** | Delivered keyless Photon place/pass search, opt-in Open-Meteo live wind & temperature physics, and optional zero-dep NAS tour sync sidecar (`nas/sync.mjs`). | ✅ Closed |
 | [#11](https://github.com/punkueberfall/BikeTourPlanner/issues/11) | **Named Climbs** | Delivered Photon summit/pass & destination naming cached in `route.placeNames`, shown in `RouteHero` (major climbs + destination) and `RouteDetail` climb list. | ✅ Closed |
 | [#12](https://github.com/punkueberfall/BikeTourPlanner/issues/12) | **Pass Closures & Map Climbs** | Delivered 3-source closure checks (optional TomTom Incidents proxy + OSM `access:conditional` + Open-Meteo summit snow/frost), route climb map highlights, and automatic pass climb-approach discovery (`approaches.ts`). | ✅ Closed |
+| [#13](https://github.com/punkueberfall/BikeTourPlanner/issues/13) | **On-Demand `.rd5` Pipeline** | Added transparent BRouter tile-download pipeline (`nas/tiles.mjs`) with request dedup, atomic `.part` rename, ocean-404 cache, 500 MB guard & Portainer `Control: Total` compose fix. | ✅ Closed |
+| [#14](https://github.com/punkueberfall/BikeTourPlanner/issues/14) | **Map Search & Approaches** | Added pulsing search highlight pin with `+ Punkt`, highlighted route climbs & summit badges on `MapView`, and automatic pass climb-approach discovery. | ✅ Closed |
+| [#15](https://github.com/punkueberfall/BikeTourPlanner/issues/15) | **Wind Loops & Map Pan** | Added opt-in *"Rückenwind heim"* live-wind loop optimization, outbound/return wind & weather analysis in `RouteDetail`, and right-click map panning (`dragRotate.disable()`). | ✅ Closed |
+| [#16](https://github.com/punkueberfall/BikeTourPlanner/issues/16) | **Multi-User Sync** | Added automatic per-user tour isolation via Cloudflare Access `Cf-Access-Authenticated-User-Email` (`users/<sha256>.json`), optional `PRIMARY_USER` & `X-Sync-User` badge. | ✅ Closed |
+| [#17](https://github.com/punkueberfall/BikeTourPlanner/issues/17) | **Sidebar Harmony** | Refined Planner sidebar into a cohesive 12-column profile grid, unified uppercase labels, golden active selection ring, `10px` radii & custom Lucide dropdown chevron. | ✅ Closed |
+| [#18](https://github.com/punkueberfall/BikeTourPlanner/issues/18) | **Profile Alert Markers** | Mapped every closure/snow warning to its exact profile index (`at`) and rendered interactive `!` markers & detail cards directly on `RouteHero` synced with clickable `km`-badged notices. | ✅ Closed |
