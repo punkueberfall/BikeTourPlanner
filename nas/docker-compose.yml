@@ -1,7 +1,5 @@
 # BikeTourPlanner on a NAS. Portainer builds it straight from the repository, see README.md.
-# Names and port (8788) keep this stack runnable side by side with the legacy graphhopper branch (8787).
-name: biketourplanner-brouter
-
+# Portainer sets the Compose project name from the stack name (omit top-level `name:` to avoid Limited stacks).
 services:
   routing:
     build:
