@@ -138,7 +138,7 @@ export default function App() {
                 const next = [...prev, { id, text, action }]
                 if (next.length <= 3) return next
                 const dropIdx = next.findIndex(t => !t.action)
-                const evict = next[dropIdx >= 0 ? dropIdx : 0]
+                const evict = next[Math.max(dropIdx, 0)]
                 const oldTimer = toastTimers.current.get(evict.id)
                 if (oldTimer !== undefined) {
                     window.clearTimeout(oldTimer)

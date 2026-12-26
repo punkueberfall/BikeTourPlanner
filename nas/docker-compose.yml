@@ -14,6 +14,9 @@ services:
       MAX_SECONDS: ${MAX_SECONDS:-20}
     volumes:
       - tiles:/app/segments
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
     security_opt:
       - no-new-privileges:true
     cap_drop:

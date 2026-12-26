@@ -1,4 +1,4 @@
-import { GripVertical, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, GripVertical, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { km, percent } from '../../lib/format'
 import { searchPlaces, type PlaceResult } from '../../lib/places'
@@ -161,14 +161,40 @@ export function PointList({
                                     .join(', ')}
                             </span>
                         </span>
-                        <button
-                            className="icon"
-                            onClick={() => onRemove(i)}
-                            aria-label={`${role} entfernen: ${name}`}
-                            title="Entfernen"
-                        >
-                            <X size={18} />
-                        </button>
+                        <span className="point-actions">
+                            {canReorder && (
+                                <span className="point-arrows">
+                                    <button
+                                        type="button"
+                                        className="point-step"
+                                        disabled={i === 0}
+                                        onClick={() => onReorder(i, i - 1)}
+                                        aria-label={`${role} nach oben verschieben`}
+                                        title="Nach oben"
+                                    >
+                                        <ChevronUp size={16} aria-hidden="true" />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="point-step"
+                                        disabled={i === last}
+                                        onClick={() => onReorder(i, i + 1)}
+                                        aria-label={`${role} nach unten verschieben`}
+                                        title="Nach unten"
+                                    >
+                                        <ChevronDown size={16} aria-hidden="true" />
+                                    </button>
+                                </span>
+                            )}
+                            <button
+                                className="icon"
+                                onClick={() => onRemove(i)}
+                                aria-label={`${role} entfernen: ${name}`}
+                                title="Entfernen"
+                            >
+                                <X size={18} />
+                            </button>
+                        </span>
                     </li>
                 )
             })}

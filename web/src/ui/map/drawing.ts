@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection } from 'geojson'
 import type { GeoJSONSource, Map as MapLibre } from 'maplibre-gl'
-import type { Point2, Point3, Stop } from '../../lib/routing'
+import { metres, type Point2, type Point3, type Stop } from '../../lib/routing'
 import { bendFreehandStrokes, isFreehand, routeInsertIndex, type Stroke } from '../../lib/sketch'
 
 /** a finger shakes more than a mouse */
@@ -74,6 +74,29 @@ export function attachDrawing(
     let grabbedRoute: { origin: Point2; insertAt: number } | null = null
     /** right-mouse drag pan state */
     let rightPan: { id: number; x: number; y: number } | null = null
+    let hoverVisible = false
+
+    const setRouteHover = (pt: Point2 | null) => {
+        if (!pt && !hoverVisible) return
+        hoverVisible = !!pt
+        const src = m.getSource('route-hover') as GeoJSONSource | undefined
+        src?.setData(
+            collection(pt ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: pt } }] : []),
+        )
+    }
+
+    const snapToRoute = (pt: Point2, route: Point3[]): Point2 => {
+        let best = route[0]
+        let bestD = Infinity
+        for (let i = 0; i < route.length; i++) {
+            const d = metres(route[i], pt)
+            if (d < bestD) {
+                bestD = d
+                best = route[i]
+            }
+        }
+        return [best[0], best[1]]
+    }
 
     const toPoint = (e: PointerEvent): Point2 => {
         const box = element.getBoundingClientRect()
@@ -121,6 +144,7 @@ export function attachDrawing(
     }
     const cancel = () => {
         if (far) showStrokes(m, latest.current.strokes)
+        setRouteHover(null)
         grabbed = -1
         grabbedRoute = null
         stroke = []
@@ -129,6 +153,7 @@ export function attachDrawing(
     }
 
     const down = (e: PointerEvent) => {
+        setRouteHover(null)
         if (e.button === 2) {
             e.preventDefault()
             cancel()
@@ -165,8 +190,19 @@ export function attachDrawing(
             if (dx || dy) m.panBy([-dx, -dy], { duration: 0 })
             return
         }
-        if (!origin && e.pointerType === 'mouse' && e.target === m.getCanvas())
-            m.getCanvas().style.cursor = pointAt(e) >= 0 || hitRouteLine(e) ? 'grab' : ''
+        if (!origin && e.pointerType === 'mouse' && e.target === m.getCanvas()) {
+            const onPin = pointAt(e) >= 0
+            if (onPin) {
+                setRouteHover(null)
+                m.getCanvas().style.cursor = 'grab'
+            } else if (hitRouteLine(e) && latest.current.route?.length) {
+                setRouteHover(snapToRoute(toPoint(e), latest.current.route))
+                m.getCanvas().style.cursor = 'grab'
+            } else {
+                setRouteHover(null)
+                m.getCanvas().style.cursor = ''
+            }
+        }
         if (!origin || pointers.size !== 1) return
         far ||=
             Math.hypot(e.clientX - origin.x, e.clientY - origin.y) >
@@ -262,8 +298,10 @@ export function attachDrawing(
     }
 
     const preventMenu = (e: MouseEvent) => e.preventDefault()
+    const clearHover = () => setRouteHover(null)
 
     element.addEventListener('pointerdown', down, true)
+    element.addEventListener('pointerleave', clearHover)
     element.addEventListener('contextmenu', preventMenu)
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -273,7 +311,9 @@ export function attachDrawing(
     window.addEventListener('blur', endSpacePan)
     return () => {
         endSpacePan()
+        setRouteHover(null)
         element.removeEventListener('pointerdown', down, true)
+        element.removeEventListener('pointerleave', clearHover)
         element.removeEventListener('contextmenu', preventMenu)
         window.removeEventListener('pointermove', move)
         window.removeEventListener('pointerup', up)

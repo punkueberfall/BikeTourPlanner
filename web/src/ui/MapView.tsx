@@ -196,6 +196,7 @@ export default function MapView(props: Props) {
                 'taps',
                 'route',
                 'route-climbs',
+                'route-hover',
                 'route-climb-badges',
                 'closures',
                 'closure-points',
@@ -272,6 +273,17 @@ export default function MapView(props: Props) {
                 paint: {
                     'line-color': '#ff6b3d',
                     'line-width': ['case', ['==', ['get', 'active'], true], 8, 5.5],
+                },
+            })
+            m.addLayer({
+                id: 'route-hover',
+                type: 'circle',
+                source: 'route-hover',
+                paint: {
+                    'circle-radius': 7,
+                    'circle-color': '#fff',
+                    'circle-stroke-color': '#0d3b45',
+                    'circle-stroke-width': 3,
                 },
             })
             m.addLayer({

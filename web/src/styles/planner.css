@@ -316,8 +316,45 @@
         opacity 0.12s ease;
 }
 .points.points-sortable li {
-    grid-template-columns: 22px 26px minmax(0, 1fr) 44px;
+    grid-template-columns: 22px 26px minmax(0, 1fr) auto;
     padding-left: 6px;
+}
+.point-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+.point-arrows {
+    display: none;
+    align-items: center;
+    gap: 2px;
+}
+@media (hover: none), (pointer: coarse) {
+    .points.points-sortable li {
+        grid-template-columns: 26px minmax(0, 1fr) auto;
+        padding-left: 12px;
+    }
+    .point-handle {
+        display: none;
+    }
+    .point-arrows {
+        display: inline-flex;
+    }
+}
+.point-step {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--ink-2);
+}
+.point-step:hover:not(:disabled) {
+    color: var(--ink);
+    background: color-mix(in oklab, var(--ink) 10%, transparent);
 }
 .points li.dragging {
     opacity: 0.45;

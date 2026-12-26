@@ -24,6 +24,9 @@ jobs:
       - name: Format check
         working-directory: web
         run: npm run format:check
+      - name: Static lint (Biome)
+        working-directory: web
+        run: npm run lint
       - name: Typecheck
         working-directory: web
         run: npm run typecheck

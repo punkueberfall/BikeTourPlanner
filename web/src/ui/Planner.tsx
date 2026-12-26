@@ -258,7 +258,7 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
         if (mobile) setSheet(false)
     }
 
-    const useApproach = (approach: ClimbApproach) => {
+    const applyApproach = (approach: ClimbApproach) => {
         setTab('draw')
         planner.addStroke([approach.start])
         planner.addStroke([approach.summit])
@@ -446,7 +446,7 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                         approaches={approaches}
                         approachesLoading={approachesLoading}
                         onLoadApproaches={focus ? () => loadApproachesFor(focus.point) : undefined}
-                        onUseApproach={useApproach}
+                        onUseApproach={applyApproach}
                         onClearFocus={clearFocus}
                         onAddFocusPoint={pt => planner.addStroke([pt])}
                         onStroke={planner.addStroke}

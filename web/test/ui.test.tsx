@@ -174,5 +174,11 @@ describe('UI component flows', () => {
             handles[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
         })
         expect(onReorder).toHaveBeenCalledWith(1, 0)
+
+        const downBtns = host.querySelectorAll<HTMLButtonElement>('button[title="Nach unten"]')
+        expect(downBtns).toHaveLength(3)
+        expect(downBtns[2].disabled).toBe(true)
+        act(() => downBtns[0].click())
+        expect(onReorder).toHaveBeenCalledWith(0, 1)
     })
 })
