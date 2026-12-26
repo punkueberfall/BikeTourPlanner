@@ -3,7 +3,20 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { climbing, fromGpx, toGpx } from '../src/lib/gpx'
 import { byMonth, byType, ridesOf, surfaceMix, totals, yearsOf } from '../src/lib/stats'
-import { deleteTour, loadTours, loadViewport, parseBackup, putTours, saveViewport, toBackup } from '../src/lib/store'
+import {
+    changeTours,
+    editTour,
+    loadDeletedTours,
+    loadTours,
+    loadViewport,
+    parseBackup,
+    saveDeletedTours,
+    saveSyncUser,
+    saveViewport,
+    toBackup,
+} from '../src/lib/store'
+import { metres } from '../src/lib/routing'
+import { addTours } from '../src/lib/sync'
 import { line, route, tour } from './helpers'
 
 describe('GPX', () => {
@@ -25,6 +38,22 @@ describe('GPX', () => {
         expect(() => fromGpx('<gpx>', 'x')).toThrow(/GPX/)
         expect(() => fromGpx('<gpx/>', 'x')).toThrow(/keine Strecke/)
     })
+    it('thins a recording but keeps its ends, distance and climbing', () => {
+        // a point every 5 m, 20 km in all, up and down by 100 m
+        const coords = Array.from({ length: 4001 }, (_, i): [number, number, number] => [
+            15,
+            47 + i * 4.4966e-5,
+            500 + 100 * Math.sin(i / 100),
+        ])
+        const back = fromGpx(toGpx('x', coords), 'x').route
+        expect(back.coords.length).toBeLessThan(1000)
+        expect([back.coords[0][1], back.coords.at(-1)![1]]).toEqual([coords[0][1], coords.at(-1)![1]])
+        const full = coords.slice(1).reduce((sum, c, i) => sum + metres(coords[i], c), 0)
+        expect(back.distance).toBeCloseTo(full, 3)
+        expect(back.ascend).toBeGreaterThan(1200)
+        const gaps = back.coords.slice(1).map((c, i) => metres(back.coords[i], c))
+        expect(Math.max(...gaps)).toBeLessThan(35)
+    })
     it('ignores GPS noise in the climbing', () => {
         expect(climbing(line([400, 402, 400, 403, 450, 448, 400]))).toEqual({ ascend: 50, descend: 50 })
     })
@@ -45,11 +74,56 @@ describe('GPX', () => {
 
 describe('store', () => {
     it('saves, updates and deletes', async () => {
-        await putTours([tour(), tour({ id: 'b', createdAt: '2026-06-01T10:00:00.000Z' })])
+        await changeTours(() => [tour(), tour({ id: 'b', createdAt: '2026-06-01T10:00:00.000Z' })])
         expect((await loadTours()).map(t => t.id)).toEqual(['b', 'a'])
-        await putTours([tour({ name: 'Neu' })])
-        await deleteTour('b')
-        expect((await loadTours()).map(t => t.name)).toEqual(['Neu'])
+        const left = await changeTours(all => all.filter(t => t.id === 'a').map(t => ({ ...t, name: 'Neu' })))
+        expect(left.map(t => t.name)).toEqual(['Neu'])
+        expect(await loadTours()).toEqual(left)
+    })
+    it('keeps the rides that two tabs add at the same time', async () => {
+        await changeTours(() => [tour()])
+        const ride = (day: string) =>
+            changeTours(all => all.map(t => editTour(t, { ...t, rides: [...t.rides, day].sort() })))
+        await Promise.all([ride('2026-12-01'), ride('2026-12-20')])
+        expect((await loadTours())[0].rides).toEqual(['2026-12-01', '2026-12-20'])
+    })
+    it('writes nothing when a change fails', async () => {
+        await changeTours(() => [tour()])
+        await expect(
+            changeTours(() => {
+                throw new Error('x')
+            }),
+        ).rejects.toBeTruthy()
+        expect(await loadTours()).toHaveLength(1)
+    })
+    it('keeps the tours of two accounts apart, the first one keeps what was there before', async () => {
+        await changeTours(() => [tour({ id: 'anna' })])
+        saveSyncUser('anna@example.com')
+        saveDeletedTours({ x: '2026-12-01T10:00:00.000Z' })
+        expect((await loadTours()).map(t => t.id)).toEqual(['anna'])
+        saveSyncUser('ben@example.com')
+        expect([await loadTours(), loadDeletedTours()]).toEqual([[], {}])
+        await changeTours(() => [tour({ id: 'ben' })])
+        saveSyncUser('anna@example.com')
+        expect((await loadTours()).map(t => t.id)).toEqual(['anna'])
+        expect(Object.keys(loadDeletedTours())).toEqual(['x'])
+        localStorage.clear()
+    })
+    it('adds a backup without losing newer data', () => {
+        const old = tour({ name: 'Alt', rides: ['2026-05-02'] })
+        const stored = [
+            editTour(old, { ...old, name: 'Neu', rides: ['2026-05-02', '2026-12-20'] }, '2026-12-20T10:00:00.000Z'),
+            tour({ id: 'same' }),
+        ]
+        const deleted = { gone: '2026-12-01T10:00:00.000Z' }
+        const now = '2026-12-26T10:00:00.000Z'
+        const backup = [old, tour({ id: 'same' }), tour({ id: 'gone' }), tour({ id: 'new' })]
+        const { tours, count } = addTours(stored, backup, deleted, now)
+        expect(tours[0]).toMatchObject({ name: 'Neu', rides: ['2026-05-02', '2026-12-20'] })
+        expect(count).toEqual({ added: 2, merged: 0, same: 2 })
+        // a restored tour has to be newer than its deletion, others keep their age
+        expect(tours.slice(2).map(t => t.updatedAt)).toEqual([now, undefined])
+        expect(deleted).toEqual({})
     })
     it('accepts its own backup and refuses anything else', () => {
         expect(parseBackup(toBackup([tour()]))).toEqual([tour()])

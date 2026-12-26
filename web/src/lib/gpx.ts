@@ -62,8 +62,18 @@ export function fromGpx(xml: string, fallbackName: string): ImportedTrack {
     return {
         name: track.getElementsByTagName('name')[0]?.textContent?.trim().slice(0, 80) || fallbackName,
         date: findTrackDate(doc, points),
-        route: { coords, distance, ...climbing(coords), surface: {}, facts: null },
+        route: { coords: thin(coords), distance, ...climbing(coords), surface: {}, facts: null },
     }
+}
+
+/** A recording has a point per second; one every 25 m keeps the line and the elevation at a third of the size. */
+function thin(coords: Point3[]): Point3[] {
+    let last = coords[0]
+    return coords.filter((c, i) => {
+        if (i > 0 && i < coords.length - 1 && metres(last, c) < 25) return false
+        last = c
+        return true
+    })
 }
 
 /** Counts a change only once it exceeds 5 m, so that GPS noise does not add up. */
