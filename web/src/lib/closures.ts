@@ -8,6 +8,8 @@ export interface RouteWarning {
     title: string
     detail: string
     point: Point2
+    /** 0-based index into Profile.position where this warning applies */
+    at?: number
     coords?: Point2[]
 }
 
@@ -56,6 +58,20 @@ export function parseSeasonalClosure(expr: string, now = new Date()): { active: 
     const to = endM * 100 + endD
     const active = from <= to ? cur >= from && cur <= to : cur >= from || cur <= to
     return { active, snowOnly: false, label: m[0] }
+}
+
+/** Index of the closest sample in `positions` to `point`. */
+export function nearestProfileIndex(point: Point2, positions: Point2[]): number {
+    let bestIdx = 0
+    let bestDist = Infinity
+    for (let i = 0; i < positions.length; i++) {
+        const d = metres(point, positions[i])
+        if (d < bestDist) {
+            bestDist = d
+            bestIdx = i
+        }
+    }
+    return bestIdx
 }
 
 /** Minimum distance (metres) from `point` to a sampled polyline. */
@@ -309,8 +325,13 @@ export async function checkRouteClosures(
     ])
     const osm = await fetchOsmSeasonalWarnings(points, snow.snowOrFrost, now, signal)
 
-    const warnings = [...tt.warnings, ...osm, ...(snow.warning ? [snow.warning] : [])].sort((a, b) =>
-        a.severity === b.severity ? 0 : a.severity === 'danger' ? -1 : 1,
+    const snowWarning = snow.warning ? [{ ...snow.warning, at: peakIdx }] : []
+    const roadWarnings = [...tt.warnings, ...osm].map(w => ({
+        ...w,
+        at: w.at ?? nearestProfileIndex(w.point, points),
+    }))
+    const warnings = [...roadWarnings, ...snowWarning].sort((a, b) =>
+        a.severity === b.severity ? (a.at ?? 0) - (b.at ?? 0) : a.severity === 'danger' ? -1 : 1,
     )
     const report: ClosureReport = { warnings, tomtomEnabled: tt.enabled }
     reportCache.set(key, { at: Date.now(), report })

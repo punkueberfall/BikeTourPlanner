@@ -1,5 +1,6 @@
-import { Pause, Play } from 'lucide-react'
+import { AlertTriangle, Pause, Play, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { nearestProfileIndex, type RouteWarning } from '../lib/closures'
 import { dec, duration, int, km } from '../lib/format'
 import { placeKey } from '../lib/places'
 import { buildProfile, findClimbs, minMax, rideTimes, type Climb, type Profile, type Rider, type WindConditions } from '../lib/profile'
@@ -53,17 +54,38 @@ interface Props {
     onPosition: (index: number | null) => void
     /** optional map of rounded "lon,lat" -> climb summit / destination name */
     placeNames?: Record<string, string>
+    /** optional pass/road closure or summit snow notices to mark directly on the profile */
+    warnings?: RouteWarning[]
+    /** externally selected warning id (e.g. when clicking a notice below the profile) */
+    selectedWarningId?: string | null
+    onSelectWarning?: (id: string | null) => void
 }
 
 const MAJOR_CLIMB_GAIN_M = 120
 
 /** The elevation profile as a mountain panorama: the route is the road on the ridge, a rider marks the position. */
-export default function RouteHero({ analysis, typeId, height, position, onPosition, placeNames }: Props) {
+export default function RouteHero({
+    analysis,
+    typeId,
+    height,
+    position,
+    onPosition,
+    placeNames,
+    warnings,
+    selectedWarningId,
+    onSelectWarning,
+}: Props) {
     const [box, width] = useWidth<HTMLDivElement>()
     const { profile, climbs, times } = analysis
     const { elevation: e, step } = profile
     const last = e.length - 1
     const [playing, setPlaying] = useState(false)
+    const [localWarningId, setLocalWarningId] = useState<string | null>(null)
+    const pinnedWarningId = selectedWarningId !== undefined ? selectedWarningId : localWarningId
+    const setPinnedWarningId = (id: string | null) => {
+        setLocalWarningId(id)
+        onSelectWarning?.(id)
+    }
 
     const scene = useMemo(() => {
         const [low, top] = minMax(e)
@@ -120,13 +142,6 @@ export default function RouteHero({ analysis, typeId, height, position, onPositi
         // the position moves while playing and must not restart the animation
     }, [playing, last])
 
-    const follow = (ev: PointerEvent) => {
-        if (playing) return
-        const offset = ev.clientX - ev.currentTarget.getBoundingClientRect().left
-        const t = (offset - scene.left) / (width - scene.left - scene.pad)
-        onPosition(Math.round(Math.min(1, Math.max(0, t)) * last))
-    }
-
     const at = Math.min(position ?? 0, last)
     const { x, y } = scene
     const grade = gradeAt(profile, at)
@@ -146,6 +161,54 @@ export default function RouteHero({ analysis, typeId, height, position, onPositi
     )
     const small = height < 200
     const [day, night] = rideType(typeId).sky
+
+    const warningMarkers = useMemo(() => {
+        if (!warnings?.length || width <= 0) return []
+        const r = small ? 8 : 11
+        const stem = small ? 16 : 24
+        const maxY = height - (small ? 24 : 34)
+        const placed: { mx: number; badgeY: number }[] = []
+        return warnings.map(w => {
+            const idx = Math.min(last, Math.max(0, w.at ?? nearestProfileIndex(w.point, profile.position)))
+            const mx = x(idx)
+            const my = y(e[idx])
+            let badgeY = Math.min(maxY, my + stem)
+            for (const p of placed) {
+                if (Math.abs(p.mx - mx) < r * 2.2 && Math.abs(p.badgeY - badgeY) < r * 2.2) {
+                    badgeY = Math.min(maxY, p.badgeY + r * 2.3)
+                }
+            }
+            placed.push({ mx, badgeY })
+            return { warning: w, at: idx, mx, my, badgeY }
+        })
+    }, [warnings, width, small, height, last, profile.position, x, y, e])
+
+    const activeWarning = useMemo(() => {
+        if (!warningMarkers.length) return null
+        if (pinnedWarningId) {
+            const pinned = warningMarkers.find(m => m.warning.id === pinnedWarningId)
+            if (pinned) return pinned
+        }
+        if (position === null) return null
+        const px = x(at)
+        let closest: (typeof warningMarkers)[number] | null = null
+        let best = 18
+        for (const m of warningMarkers) {
+            const d = Math.abs(m.mx - px)
+            if (d <= best) {
+                best = d
+                closest = m
+            }
+        }
+        return closest
+    }, [warningMarkers, pinnedWarningId, position, at, x])
+
+    const follow = (ev: PointerEvent) => {
+        if (playing) return
+        const offset = ev.clientX - ev.currentTarget.getBoundingClientRect().left
+        const t = (offset - scene.left) / (width - scene.left - scene.pad)
+        onPosition(Math.round(Math.min(1, Math.max(0, t)) * last))
+    }
 
     // Only label major climbs on the tall panorama, skipping overlapping labels to keep the sky uncluttered
     const climbLabels = useMemo(() => {
@@ -191,9 +254,16 @@ export default function RouteHero({ analysis, typeId, height, position, onPositi
                     aria-valuenow={at}
                     aria-valuetext={readout.join(', ')}
                     onPointerMove={follow}
-                    onPointerDown={follow}
-                    onPointerLeave={() => !playing && onPosition(null)}
+                    onPointerDown={ev => {
+                        if (pinnedWarningId) setPinnedWarningId(null)
+                        follow(ev)
+                    }}
+                    onPointerLeave={() => !playing && !pinnedWarningId && onPosition(null)}
                     onKeyDown={ev => {
+                        if (ev.key === 'Escape' && pinnedWarningId) {
+                            setPinnedWarningId(null)
+                            return
+                        }
                         const jump = { ArrowRight: 1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[ev.key]
                         const next = ev.key === 'Home' ? 0 : ev.key === 'End' ? last : jump ? at + jump * Math.ceil(last / 100) : null
                         if (next === null) return
@@ -227,6 +297,42 @@ export default function RouteHero({ analysis, typeId, height, position, onPositi
                                 )}
                                 <circle r="11" />
                                 <text y="5">{i + 1}</text>
+                            </g>
+                        )
+                    })}
+                    {warningMarkers.map(m => {
+                        const isActive = activeWarning?.warning.id === m.warning.id
+                        const r = small ? 8 : 11
+                        return (
+                            <g
+                                key={m.warning.id}
+                                className={`hero-warning hero-warning-${m.warning.severity} ${isActive ? 'active' : ''}`}
+                                role="button"
+                                tabIndex={0}
+                                aria-label={`Hinweis bei km ${dec((m.at * step) / 1000)}: ${m.warning.title}`}
+                                onPointerDown={ev => {
+                                    ev.stopPropagation()
+                                    const next = pinnedWarningId === m.warning.id ? null : m.warning.id
+                                    setPinnedWarningId(next)
+                                    onPosition(m.at)
+                                }}
+                                onKeyDown={ev => {
+                                    if (ev.key === 'Enter' || ev.key === ' ') {
+                                        ev.preventDefault()
+                                        ev.stopPropagation()
+                                        setPinnedWarningId(pinnedWarningId === m.warning.id ? null : m.warning.id)
+                                        onPosition(m.at)
+                                    }
+                                }}
+                            >
+                                <title>{`${m.warning.title} — ${m.warning.detail}`}</title>
+                                <line className="hero-warning-stem" x1={m.mx} y1={m.my + 3} x2={m.mx} y2={m.badgeY - r} />
+                                <circle className="hero-warning-dot" cx={m.mx} cy={m.my} r={small ? 3.5 : 4.5} />
+                                {isActive && <circle className="hero-warning-halo" cx={m.mx} cy={m.badgeY} r={r + 5} />}
+                                <circle className="hero-warning-pin" cx={m.mx} cy={m.badgeY} r={r} />
+                                <text className="hero-warning-glyph" x={m.mx} y={m.badgeY + (small ? 4 : 5)}>
+                                    !
+                                </text>
                             </g>
                         )
                     })}
@@ -270,9 +376,52 @@ export default function RouteHero({ analysis, typeId, height, position, onPositi
                         {readout.map((r, i) => (
                             <span key={i}>{r}</span>
                         ))}
+                        {small && activeWarning && (
+                            <span className={`hero-readout-alert sev-${activeWarning.warning.severity}`}>
+                                <AlertTriangle size={14} aria-hidden="true" />
+                                {activeWarning.warning.title}
+                            </span>
+                        )}
                     </p>
                 )}
             </div>
+            {!small && activeWarning && width > 0 && (
+                <div
+                    className={`hero-warning-tip warning-${activeWarning.warning.severity}`}
+                    role="status"
+                    style={{
+                        left: Math.max(160, Math.min(width - 160, activeWarning.mx)),
+                        top:
+                            activeWarning.badgeY < height - 122
+                                ? activeWarning.badgeY + 18
+                                : Math.max(58, activeWarning.my - 102),
+                    }}
+                >
+                    <AlertTriangle size={16} aria-hidden="true" />
+                    <div className="hero-warning-tip-body">
+                        <b>{activeWarning.warning.title}</b>
+                        <span>{activeWarning.warning.detail}</span>
+                        <span className="hero-warning-tip-meta">
+                            km {dec((activeWarning.at * step) / 1000)} · {int(e[activeWarning.at])} m ·{' '}
+                            {activeWarning.warning.source === 'tomtom'
+                                ? 'TomTom Live'
+                                : activeWarning.warning.source === 'osm'
+                                  ? 'OSM'
+                                  : 'Open-Meteo'}
+                        </span>
+                    </div>
+                    {pinnedWarningId === activeWarning.warning.id && (
+                        <button
+                            type="button"
+                            className="hero-warning-tip-close"
+                            onClick={() => setPinnedWarningId(null)}
+                            aria-label="Hinweis schließen"
+                        >
+                            <X size={15} />
+                        </button>
+                    )}
+                </div>
+            )}
         </div>
     )
 }

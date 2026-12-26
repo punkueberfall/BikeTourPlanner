@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { normalizeTomTomIncidents, parseBbox } from '../../nas/closures.mjs'
 // @ts-expect-error plain ESM module in nas/
 import { createSyncServer } from '../../nas/sync.mjs'
-import { clearClosureCache, matchIncidentsToRoute, parseSeasonalClosure } from '../src/lib/closures'
+import { clearClosureCache, matchIncidentsToRoute, nearestProfileIndex, parseSeasonalClosure } from '../src/lib/closures'
 
 afterEach(() => {
     vi.unstubAllGlobals()
@@ -41,6 +41,7 @@ describe('pass & road closure checks', () => {
         )
         expect(matched.map(m => m.id)).toEqual(['tt-hit'])
         expect(matched[0].severity).toBe('danger')
+        expect(nearestProfileIndex(matched[0].point, route)).toBe(1)
     })
 
     it('validates bbox and normalizes TomTom Incidents v5 payloads in nas/closures.mjs', () => {

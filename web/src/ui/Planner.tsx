@@ -562,6 +562,7 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                         position={position}
                         onPosition={setPosition}
                         placeNames={state.route.placeNames}
+                        warnings={warnings}
                     />
                     <div className="dock-bar">
                         <dl className="figures">

@@ -45,6 +45,7 @@ export default function RouteDetail({ name, typeId, route, back, settings, onSet
     const narrow = useMediaQuery('(max-width: 699px)')
     const [placeNames, setPlaceNames] = useState<Record<string, string>>(() => route.placeNames ?? {})
     const [warnings, setWarnings] = useState<RouteWarning[]>([])
+    const [selectedWarningId, setSelectedWarningId] = useState<string | null>(null)
     const [tomtomLive, setTomtomLive] = useState(false)
 
     const { profile, climbs, times } = analysis
@@ -77,6 +78,7 @@ export default function RouteDetail({ name, typeId, route, back, settings, onSet
 
     useEffect(() => {
         setWarnings([])
+        setSelectedWarningId(null)
         const controller = new AbortController()
         checkRouteClosures(profile, loadSyncToken(), controller.signal).then(report => {
             if (controller.signal.aborted) return
@@ -132,6 +134,9 @@ export default function RouteDetail({ name, typeId, route, back, settings, onSet
                 position={position}
                 onPosition={setPosition}
                 placeNames={placeNames}
+                warnings={warnings}
+                selectedWarningId={selectedWarningId}
+                onSelectWarning={setSelectedWarningId}
             />
             <div className="band">
                 <dl className="wrap figures large">
@@ -158,18 +163,36 @@ export default function RouteDetail({ name, typeId, route, back, settings, onSet
             {warnings.length > 0 && (
                 <section className="warnings-band" aria-label="Sperren und Hinweise auf der Strecke">
                     <div className="wrap warnings-list">
-                        {warnings.map(w => (
-                            <div key={w.id} className={`warning-item warning-${w.severity}`} role="alert">
-                                <AlertTriangle size={18} aria-hidden="true" />
-                                <div>
-                                    <b>{w.title}</b>
-                                    <span>{w.detail}</span>
-                                </div>
-                                <span className="warning-src">
-                                    {w.source === 'tomtom' ? 'TomTom Live' : w.source === 'osm' ? 'OSM' : 'Open-Meteo'}
-                                </span>
-                            </div>
-                        ))}
+                        {warnings.map(w => {
+                            const active = selectedWarningId === w.id
+                            return (
+                                <button
+                                    key={w.id}
+                                    type="button"
+                                    className={`warning-item warning-${w.severity} ${active ? 'active' : ''}`}
+                                    aria-pressed={active}
+                                    onClick={() => {
+                                        if (w.at !== undefined) setPosition(w.at)
+                                        setSelectedWarningId(active ? null : w.id)
+                                    }}
+                                    title="Im Höhenprofil anzeigen"
+                                >
+                                    <AlertTriangle size={18} aria-hidden="true" />
+                                    <div>
+                                        <b>{w.title}</b>
+                                        <span>{w.detail}</span>
+                                    </div>
+                                    <span className="warning-meta">
+                                        {w.at !== undefined && (
+                                            <span className="warning-km">km {dec((w.at * profile.step) / 1000)}</span>
+                                        )}
+                                        <span className="warning-src">
+                                            {w.source === 'tomtom' ? 'TomTom Live' : w.source === 'osm' ? 'OSM' : 'Open-Meteo'}
+                                        </span>
+                                    </span>
+                                </button>
+                            )
+                        })}
                         {!tomtomLive && (
                             <p className="warning-note">
                                 Tipp: Mit optionalem <code>TOMTOM_API_KEY</code> am NAS werden zusätzlich tagesaktuelle Live-Vollsperrungen geprüft.
