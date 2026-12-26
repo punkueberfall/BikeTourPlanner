@@ -19,7 +19,7 @@ export default defineConfig({
         VitePWA({
             registerType: 'prompt',
             useCredentials: true, // a login in front of the app also guards the manifest
-            includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+            includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'theme.js'],
             manifest: {
                 id: '/',
                 name: 'BikeTourPlanner',

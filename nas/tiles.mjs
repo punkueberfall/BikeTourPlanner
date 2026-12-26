@@ -1,13 +1,15 @@
 import { createWriteStream } from 'node:fs'
 import { chmod, mkdir, readdir, rename, stat, statfs, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { Readable } from 'node:stream'
+import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
 const TILE_RE = /^[EW]\d{1,3}_[NS]\d{1,2}$/
 const MISSING_RE = /datafile\s+([EW]\d{1,3}_[NS]\d{1,2})\.rd5\s+not found/i
 const NEGATIVE_TTL_MS = 24 * 3600 * 1000
 const MAX_RETRIES_PER_REQUEST = 4
+const MAX_NOT_FOUND_CACHE = 1000
+const DEFAULT_MAX_TILE_BYTES = 450 * 1024 * 1024
 
 export const isValidTile = name => typeof name === 'string' && TILE_RE.test(name)
 
@@ -20,6 +22,8 @@ export function tileFromError(text) {
  * On-demand BRouter .rd5 tile manager:
  * - Deduplicates concurrent downloads for the same tile
  * - Streams directly to disk (.part -> atomic rename) with low RAM footprint
+ * - Rejects HTML/text error responses and enforces a hard byte cap
+ * - Cleans up stale .part orphan files on startup
  * - Caches upstream 404s (e.g. open ocean) for 24 h
  * - Checks free disk space before downloading
  */
@@ -28,12 +32,32 @@ export function createTileManager({
     tileBaseUrl = process.env.TILE_BASE_URL || 'https://brouter.de/brouter/segments4',
     enabled = process.env.AUTO_DOWNLOAD_TILES !== 'false',
     minFreeMb = Number(process.env.MIN_FREE_DISK_MB ?? 500),
+    maxTileBytes = DEFAULT_MAX_TILE_BYTES,
+    minTileBytes = 1024,
     fetchImpl = globalThis.fetch,
 } = {}) {
     /** @type {Map<string, Promise<'ok' | 'not-found' | 'disk-full' | 'error'>>} */
     const inFlight = new Map()
     /** @type {Map<string, number>} */
     const notFound = new Map()
+
+    // Best-effort cleanup of orphaned .part files left by previous container restarts
+    if (segmentsDir) {
+        readdir(segmentsDir)
+            .then(entries =>
+                Promise.all(
+                    entries
+                        .filter(f => f.includes('.rd5.part.'))
+                        .map(f => unlink(join(segmentsDir, f)).catch(() => {})),
+                ),
+            )
+            .catch(() => {})
+    }
+
+    const rememberMiss = tile => {
+        notFound.set(tile, Date.now())
+        if (notFound.size > MAX_NOT_FOUND_CACHE) notFound.delete(notFound.keys().next().value)
+    }
 
     const hasSpace = async () => {
         if (!segmentsDir || minFreeMb <= 0) return true
@@ -54,7 +78,7 @@ export function createTileManager({
         const target = join(segmentsDir, `${tile}.rd5`)
         try {
             const info = await stat(target)
-            if (info.size > 0) return 'ok'
+            if (info.size >= minTileBytes) return 'ok'
         } catch {
             // tile not on disk yet
         }
@@ -70,13 +94,26 @@ export function createTileManager({
                 const url = `${tileBaseUrl.replace(/\/$/, '')}/${tile}.rd5`
                 const res = await fetchImpl(url, { signal: AbortSignal.timeout(90_000) })
                 if (res.status === 404) {
-                    notFound.set(tile, Date.now())
+                    rememberMiss(tile)
                     return 'not-found'
                 }
                 if (!res.ok || !res.body) return 'error'
-                await pipeline(Readable.fromWeb(res.body), createWriteStream(part))
+                const ct = (res.headers?.get('content-type') ?? '').toLowerCase()
+                if (ct.startsWith('text/html') || ct.startsWith('application/json')) return 'error'
+                const declaredLen = Number(res.headers?.get('content-length') ?? 0)
+                if (Number.isFinite(declaredLen) && declaredLen > maxTileBytes) return 'error'
+
+                let bytes = 0
+                const limiter = new Transform({
+                    transform(chunk, _enc, cb) {
+                        bytes += chunk.length
+                        if (bytes > maxTileBytes) cb(new Error('Tile exceeds maximum allowed size'))
+                        else cb(null, chunk)
+                    },
+                })
+                await pipeline(Readable.fromWeb(res.body), limiter, createWriteStream(part))
                 const info = await stat(part)
-                if (info.size === 0) {
+                if (info.size < minTileBytes) {
                     await unlink(part).catch(() => {})
                     return 'error'
                 }
@@ -122,12 +159,12 @@ export function createTileManager({
      * Proxies a BRouter request to `upstream`, automatically downloading missing .rd5 tiles
      * and retrying up to MAX_RETRIES_PER_REQUEST times for cross-tile routes.
      */
-    const proxyBrouter = async ({ upstream, method, headers, body }) => {
+    const proxyBrouter = async ({ upstream, method, search = '', headers, body }) => {
         const downloaded = []
         const forward = async () => {
             const fwdHeaders = {}
             if (headers['content-type']) fwdHeaders['content-type'] = headers['content-type']
-            const res = await fetchImpl(`${upstream.replace(/\/$/, '')}/brouter`, {
+            const res = await fetchImpl(`${upstream.replace(/\/$/, '')}/brouter${search}`, {
                 method,
                 headers: fwdHeaders,
                 body: method === 'POST' ? body : undefined,

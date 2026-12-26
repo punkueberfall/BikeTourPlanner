@@ -1,3 +1,4 @@
+import { generateKeyPairSync, sign } from 'node:crypto'
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -201,6 +202,84 @@ describe('nas/sync.mjs HTTP sidecar', () => {
             const rLan = await fetch(`${base}/api/tours`)
             const lanData = (await rLan.json()) as SyncPayload
             expect(lanData.tours.map(t => t.id)).toEqual(['stefan-1'])
+        } finally {
+            server.close()
+            rmSync(dir, { recursive: true, force: true })
+        }
+    })
+
+    it('cryptographically verifies Cloudflare Access JWTs and rejects spoofed headers or invalid payloads', async () => {
+        const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+        const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'key-1', use: 'sig', alg: 'RS256' }
+        const makeJwt = (payload: Record<string, unknown>, kid = 'key-1') => {
+            const b64 = (obj: unknown) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+            const head = b64({ alg: 'RS256', typ: 'JWT', kid })
+            const body = b64(payload)
+            const sig = sign('RSA-SHA256', Buffer.from(`${head}.${body}`), privateKey).toString('base64url')
+            return `${head}.${body}.${sig}`
+        }
+
+        const dir = mkdtempSync(join(tmpdir(), 'biketour-jwt-'))
+        const mockFetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ keys: [jwk] }) })
+        const server = createSyncServer({
+            dataDir: dir,
+            cfTeamDomain: 'team.cloudflareaccess.com',
+            cfAud: 'aud-123',
+            fetchImpl: mockFetch,
+        })
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+        const { port } = server.address() as AddressInfo
+        const base = `http://127.0.0.1:${port}`
+        const nowSec = Math.floor(Date.now() / 1000)
+
+        try {
+            // Spoofed raw email header without JWT must be rejected
+            const spoofed = await fetch(`${base}/api/tours`, {
+                headers: { 'Cf-Access-Authenticated-User-Email': 'victim@example.com' },
+            })
+            expect(spoofed.status).toBe(401)
+
+            // Expired JWT rejected
+            const expired = makeJwt({
+                aud: ['aud-123'],
+                iss: 'https://team.cloudflareaccess.com',
+                email: 'alice@example.com',
+                exp: nowSec - 60,
+            })
+            expect((await fetch(`${base}/api/tours`, { headers: { 'Cf-Access-Jwt-Assertion': expired } })).status).toBe(401)
+
+            // Wrong audience rejected
+            const wrongAud = makeJwt({
+                aud: ['other-aud'],
+                iss: 'https://team.cloudflareaccess.com',
+                email: 'alice@example.com',
+                exp: nowSec + 300,
+            })
+            expect((await fetch(`${base}/api/tours`, { headers: { 'Cf-Access-Jwt-Assertion': wrongAud } })).status).toBe(401)
+
+            // Valid JWT accepted and sets X-Sync-User from signed payload (ignoring spoofed raw header)
+            const valid = makeJwt({
+                aud: ['aud-123'],
+                iss: 'https://team.cloudflareaccess.com',
+                email: 'alice@example.com',
+                exp: nowSec + 300,
+            })
+            const okRes = await fetch(`${base}/api/tours`, {
+                headers: {
+                    'Cf-Access-Jwt-Assertion': valid,
+                    'Cf-Access-Authenticated-User-Email': 'spoofed@example.com',
+                },
+            })
+            expect(okRes.status).toBe(200)
+            expect(okRes.headers.get('x-sync-user')).toBe('alice@example.com')
+
+            // Prototype-pollution key rejected cleanly with 400
+            const protoRes = await fetch(`${base}/api/tours/sync`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Cf-Access-Jwt-Assertion': valid },
+                body: '{"version":1,"tours":[],"deleted":{"__proto__":"2026-12-26T10:00:00Z"}}',
+            })
+            expect(protoRes.status).toBe(400)
         } finally {
             server.close()
             rmSync(dir, { recursive: true, force: true })

@@ -14,6 +14,10 @@ services:
       MAX_SECONDS: ${MAX_SECONDS:-20}
     volumes:
       - tiles:/app/segments
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:17777/robots.txt >/dev/null || exit 1"]
       interval: 30s
@@ -41,6 +45,11 @@ services:
       SYNC_TOKEN: ${SYNC_TOKEN:-}
       # Optional: link one Cloudflare Access email to the default LAN tours.json file (other users stay strictly isolated in users/*.json)
       PRIMARY_USER: ${PRIMARY_USER:-}
+      # Recommended for Cloudflare Access: verify Cf-Access-Jwt-Assertion signature cryptographically against JWKS
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
+      # Set to false if port 8788 is reachable without Cloudflare Access and you do not want raw email headers trusted
+      TRUST_CF_HEADERS: ${TRUST_CF_HEADERS:-true}
       # Optional free TomTom key (same as Ortinga Drive) for live European pass/road closures
       TOMTOM_API_KEY: ${TOMTOM_API_KEY:-}
     volumes:
@@ -48,6 +57,10 @@ services:
       - tiles:/app/segments
     depends_on:
       - routing
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:8790/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 30s
@@ -69,6 +82,15 @@ services:
     depends_on:
       - routing
       - sync
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - NET_BIND_SERVICE
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
       interval: 30s

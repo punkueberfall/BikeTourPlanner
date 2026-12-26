@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ESM server module in nas/
 import { createSyncServer } from '../../nas/sync.mjs'
 // @ts-expect-error plain ESM module in nas/
-import { isValidTile, tileFromError } from '../../nas/tiles.mjs'
+import { createTileManager, isValidTile, tileFromError } from '../../nas/tiles.mjs'
 
 const listen = (server: ReturnType<typeof createServer>) =>
     new Promise<number>(resolve => server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)))
@@ -40,7 +40,7 @@ describe('on-demand BRouter .rd5 tile pipeline', () => {
             // small delay so concurrent requests coalesce onto the same download promise
             await new Promise(r => setTimeout(r, 35))
             res.writeHead(200, { 'Content-Type': 'application/octet-stream' })
-            res.end(`fake-rd5-bytes-for-${name}`)
+            res.end(`fake-rd5-bytes-for-${name}`.padEnd(2048, '.'))
         })
 
         // Mock BRouter server that requires specific tiles on disk depending on request body
@@ -90,7 +90,7 @@ describe('on-demand BRouter .rd5 tile pipeline', () => {
             )
             expect(burst.every(r => r.status === 200)).toBe(true)
             expect(downloads['E15_N40.rd5']).toBe(1)
-            expect(readFileSync(join(segmentsDir, 'E15_N40.rd5'), 'utf8')).toBe('fake-rd5-bytes-for-E15_N40.rd5')
+            expect(readFileSync(join(segmentsDir, 'E15_N40.rd5'), 'utf8')).toMatch(/^fake-rd5-bytes-for-E15_N40\.rd5/)
             expect(burst.some(r => r.headers.get('x-downloaded-tiles') === 'E15_N40')).toBe(true)
 
             // 2. Cross-border route needing E15_N40 (already cached) + E20_N40 (missing) -> downloads E20_N40 and succeeds
@@ -118,6 +118,46 @@ describe('on-demand BRouter .rd5 tile pipeline', () => {
             proxy.close()
             mockBrouter.close()
             tileCdn.close()
+            rmSync(root, { recursive: true, force: true })
+        }
+    })
+
+    it('rejects HTML error pages, oversized streams, and cleans up orphaned .part files', async () => {
+        const root = mkdtempSync(join(tmpdir(), 'biketour-tiles-sec-'))
+        const orphan = join(root, 'E10_N45.rd5.part.999.123')
+        writeFileSync(orphan, 'stale')
+
+        const badCdn = createServer((req, res) => {
+            if (req.url === '/E10_N45.rd5') {
+                res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+                res.end('<html>Maintenance</html>'.repeat(200))
+                return
+            }
+            res.writeHead(200, { 'Content-Type': 'application/octet-stream' })
+            res.end(Buffer.alloc(4096, 1))
+        })
+        const port = await listen(badCdn)
+        try {
+            const mgr = createTileManager({
+                segmentsDir: root,
+                tileBaseUrl: `http://127.0.0.1:${port}`,
+                enabled: true,
+                maxTileBytes: 2048,
+                minTileBytes: 1024,
+            })
+            // Give startup orphan cleanup a tick
+            await new Promise(r => setTimeout(r, 30))
+            expect(existsSync(orphan)).toBe(false)
+
+            // HTML 200 error page must be rejected and not written to disk
+            expect(await mgr.ensureTile('E10_N45')).toBe('error')
+            expect(existsSync(join(root, 'E10_N45.rd5'))).toBe(false)
+
+            // Stream exceeding maxTileBytes must abort and leave no corrupt .rd5 file
+            expect(await mgr.ensureTile('E15_N45')).toBe('error')
+            expect(existsSync(join(root, 'E15_N45.rd5'))).toBe(false)
+        } finally {
+            badCdn.close()
             rmSync(root, { recursive: true, force: true })
         }
     })

@@ -1,24 +1,24 @@
 # Built by nas/docker-compose.yml, with the root of the repository as context.
-FROM node:26-slim AS build
+FROM node:22-slim AS build
 WORKDIR /src
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-fund --no-audit
 COPY web .
 RUN npm run build
 
-FROM nginx:stable-alpine AS web
+FROM nginx:1.28-alpine AS web
 COPY nas/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/dist /usr/share/nginx/html
 
-FROM node:26-slim AS sync
+FROM node:22-slim AS sync
 WORKDIR /app
 COPY nas/sync.mjs nas/tiles.mjs nas/closures.mjs ./
-RUN mkdir -p /data /app/segments && chown node:node /data /app/segments
+RUN mkdir -p /data /app/segments && chown node:node /data /app/segments && chmod 0775 /app/segments
 USER node
 EXPOSE 8790
 CMD ["node", "sync.mjs"]
 
-FROM alpine:3 AS brouter
+FROM alpine:3.21 AS brouter
 WORKDIR /brouter
 RUN wget -q https://github.com/abrensch/brouter/releases/download/v1.7.11/brouter-1.7.11.zip \
     && echo "d90c0849020d93bec4e0c194f5904b65b768db7a1af72cac3390d9cde7b2693e  brouter-1.7.11.zip" | sha256sum -c \
@@ -31,4 +31,11 @@ COPY --from=brouter /brouter/brouter-1.7.11/brouter-1.7.11-all.jar brouter.jar
 COPY --from=brouter /brouter/brouter-1.7.11/profiles2/lookups.dat profiles/
 COPY routing/profiles/ride.brf profiles/
 COPY nas/routing.sh .
+# Run BRouter as UID/GID 1000 (matching the non-root `node` user in `sync`) so the shared tiles volume needs no 0777
+RUN groupadd -g 1000 -f brouter \
+    && (id -u 1000 >/dev/null 2>&1 || useradd -u 1000 -g 1000 -m -s /bin/sh brouter) \
+    && mkdir -p /app/segments \
+    && chown -R 1000:1000 /app \
+    && chmod 0775 /app/segments
+USER 1000:1000
 CMD ["sh", "routing.sh"]

@@ -2,9 +2,8 @@
 # Starts BRouter and loads the map tiles in $TILES that are not there yet.
 set -eu
 mkdir -p segments
-# Allow the non-root sync sidecar to write on-demand .rd5 tiles into the shared volume
-chmod a+rwx segments
-chmod a+r segments/*.rd5 2>/dev/null || true
+# Best-effort group-writable permissions (UID/GID 1000 matches the non-root sync sidecar)
+chmod 0775 segments 2>/dev/null || true
 
 # BRouter finds new tiles while it runs, so nobody has to wait for all of them
 (
@@ -15,6 +14,7 @@ chmod a+r segments/*.rd5 2>/dev/null || true
         if curl -fsS --retry 3 -o "$file.part" "https://brouter.de/brouter/segments4/$tile.rd5"; then
             mv "$file.part" "$file"
         else
+            rm -f "$file.part"
             echo "Karte $tile konnte nicht geladen werden. Beim naechsten Start wird es wieder versucht."
         fi
     done

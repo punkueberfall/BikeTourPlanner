@@ -21,23 +21,40 @@ export type SyncResult =
     | { status: 'error'; message: string; offline: boolean }
 
 const TOMBSTONE_TTL_MS = 90 * 24 * 3600 * 1000
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const isSafeKey = (k: string) => k.length > 0 && k.length <= 160 && !FORBIDDEN_KEYS.has(k)
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d-\d\d/.test(v)
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
 export function parseSyncPayload(raw: unknown): SyncPayload | null {
     if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.tours) || !raw.tours.every(isTour)) return null
-    if (!isRecord(raw.deleted) || !Object.values(raw.deleted).every(isDate)) return null
+    if (!isRecord(raw.deleted)) return null
+    const deleted: Record<string, string> = Object.create(null)
+    for (const [k, v] of Object.entries(raw.deleted)) {
+        if (!isSafeKey(k) || !isDate(v)) return null
+        deleted[k] = v
+    }
     let rider: SyncRider | undefined
     if (raw.rider !== undefined) {
         const r = raw.rider
-        if (!isRecord(r) || !isNum(r.ftp) || !isNum(r.weight) || !isDate(r.updatedAt)) return null
+        if (
+            !isRecord(r) ||
+            !isNum(r.ftp) ||
+            r.ftp < 80 ||
+            r.ftp > 500 ||
+            !isNum(r.weight) ||
+            r.weight < 40 ||
+            r.weight > 160 ||
+            !isDate(r.updatedAt)
+        )
+            return null
         rider = { ftp: r.ftp, weight: r.weight, updatedAt: r.updatedAt }
     }
     return {
         version: 1,
         tours: raw.tours,
-        deleted: raw.deleted as Record<string, string>,
+        deleted,
         ...(rider ? { rider } : {}),
     }
 }
