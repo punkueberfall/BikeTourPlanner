@@ -36,7 +36,8 @@
 - **Smart Route Discovery:** Generate **Loop**, **Out & Back**, or **One-Way** suggestions across 12 compass headings and round/narrow ellipse shapes, automatically length-corrected and ranked by distance, climbing, retraced overlap, and ride-type fit.
 - **7 Ride Types & 5 Way Preferences:** *Tour, Schnell, Hügelig, Gravel, Kriterium, Zeitfahren, Genuss* — each overrides cost factors on the single BRouter profile [`routing/profiles/ride.brf`](routing/profiles/ride.brf). Combine with way filters (*avoid busy roads* using road class + BRouter traffic estimates, *side roads only*, *max cycleway*, *cycleways only*) with honest percentage reporting.
 - **Elevation Panorama, Named Climbs & Live-Wind Physics:** Interactive ridge panorama with numbered climbs (≥ 50 m gain, ≥ 3 % grade), automatic pass/summit & destination naming via keyless Photon (cached in IndexedDB), live rider scrub synced to the map (incl. 3D Tilezen relief), and power-balance riding times from your **FTP**, **weight**, and optional **Open-Meteo live wind & temperature**.
-- **Place & Pass Search:** Keyless Photon place/pass search right in the planner to jump anywhere on the map or set a search start immediately.
+- **Place & Pass Search + Climb Approaches:** Keyless Photon place/pass search highlights the exact spot with a pulsing pin, name pill & 1-tap `+ Punkt`. For passes and saddles (e.g. *Gollersattel*, *Rechberg*, *Gaberl*), BRouter automatically discovers and highlights all real climb approaches (distance, elevation gain & average grade) right on the map, clickable to adopt into your route.
+- **Map Climb Highlights & Pass/Road Closure Checks:** Every climb on a planned route is highlighted directly on the map with numbered summit badges synced to the elevation panorama. Automatic 3-source safety checks warn of **live road closures** (optional free `TOMTOM_API_KEY` on NAS), **OSM seasonal winter closures & roadworks** (`access:conditional` via Overpass), and **summit snow/frost** (Open-Meteo `snow_depth` & temperature).
 - **Tours, Statistics & Export:** Log rides, import recorded GPX tracks, compare year-to-date kilometres and elevation against last year, and export via GPX download, Web Share Sheet, or one-click handoff to **Komoot** and **Garmin Connect**.
 - **Offline-Ready PWA:** Saved tours, elevation profiles, statistics, and GPX export continue working without the routing server, and visited map/terrain tiles stay cached.
 
@@ -122,7 +123,9 @@ Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbs
 - **Selbst zeichnen oder tippen:** Freihand-Skizze per Maus, Stift oder Finger (zwei Finger verschieben/zoomen die Karte) oder exakte Wegpunkte. Ein einziger Regler steuert zwischen guten Straßen und genauer Linienfolge; Sackgassen-Abstecher werden automatisch abgeschnitten.
 - **Strecke finden:** Rundkurs, Hin & zurück oder Nur hin mit Unter- und Obergrenze für Länge und Höhenmeter; sucht in 12 Himmelsrichtungen (runde & schmale Schleifen), korrigiert die Distanz und liefert bis zu 4 abwechslungsreiche Vorschläge.
 - **Höhenpanorama, Anstiegsnamen & Live-Wind:** Interaktives Bergpanorama mit nummerierten Anstiegen (≥ 50 Hm, ≥ 3 % Schnitt), automatischen Gipfel-/Pass- und Zielnamen (Photon, im Tour-Objekt gecached), abfahrbarem Fahrer-Marker und physikalischer Fahrzeitschätzung aus **FTP**, **Gewicht** und optionalem **Open-Meteo Live-Wind**.
-- **Ort- & Pass-Suche:** Kostenlose Ort-/Pass-Suche direkt im Planer zum schnellen Springen oder Start-Setzen weltweit.
+- **Ort- & Pass-Suche inkl. Auffahrten & Highlight-Pin:** Kostenlose Photon-Suche markiert den exakten Punkt mit Puls-Pin, Namen-Badge und 1-Klick-`+ Punkt`. Bei Pässen/Sätteln (z. B. *Gollersattel*, *Rechberg*, *Gaberl*) werden automatisch alle echten **Auffahrts-Rampen** (km, Hm, % Schnitt) über BRouter auf der Karte hervorgehoben und sind per Klick übernehmbar.
+- **Routen-Anstiege auf der Karte & Pass-/Sperrenprüfung:** Alle Anstiege deiner Route werden direkt auf der Karte farbig markiert (inkl. Gipfel-Badges). Zusätzlich warnt eine 3-Quellen-Prüfung vor **Live-Vollsperrungen** (optionaler kostenloser `TOMTOM_API_KEY` am NAS), **OSM-Wintersperren/Baustellen** (`access:conditional`) sowie **Gipfelschnee & Frost** (Open-Meteo).
+- **Multi-Device NAS-Sync:** Touren & gefahrene Termine bleiben Offline-First in der Browser-IndexedDB und synchronisieren sich über den schlanken NAS-Sidecar (`nas/sync.mjs`, ~25 MB RAM) automatisch zwischen Desktop & Smartphone (inkl. dezentem Wolken-Status-Icon).
 - **Touren, Statistik & Export:** Touren speichern, als gefahren markieren, GPX importieren, Jahresverlauf gegen das Vorjahr vergleichen, als GPX teilen oder direkt an **Komoot** und **Garmin Connect** übergeben.
 
 ### Tests & Checks lokal ausführen
@@ -144,7 +147,7 @@ npm run screenshots       # Erzeugt docs/*.jpg neu (benötigt Server + Preview +
 ```text
 routing/        Local BRouter 1.7.11 server (portable JDK + JAR, .rd5 tiles) & profiles/ride.brf
 web/            Vite 8 + React 19 + TypeScript + MapLibre GL + vite-plugin-pwa
-nas/            Multi-stage Dockerfile (web + routing), docker-compose.yml, nginx.conf, routing.sh
+nas/            Multi-stage Dockerfile (web + sync/tiles/closures + routing), docker-compose.yml, nginx.conf, routing.sh
 docs/           Screenshots, Roadmap, Architecture Review & UI Design Review
 Starten.cmd     1-click Windows launcher (start.ps1)
 ```
@@ -154,7 +157,7 @@ Starten.cmd     1-click Windows launcher (start.ps1)
 - **Route Discovery (`web/src/lib/suggest.ts`):** Probes 12 compass headings (and two ellipse widths for loops), iteratively adjusts air-line size toward target distance (dropping directions that loop around lakes at `> 2×` target), and ranks candidates by length/climbing fit, retraced-road share, and ride-type/way mismatch with ≥ 45° directional diversity.
 - **Physics & Elevation (`web/src/lib/profile.ts`):** Resamples coordinates onto the router's distance, smooths elevation noise over ~100 m, detects climbs, and solves power balance (gravity + rolling resistance + aerodynamic drag, still air, no breaks) per segment.
 
-See the full **[Architecture Review](docs/architecture-review-and-roadmap.md)** and **[Wiki](https://github.com/punkueberfall/BikeTourPlanner/wiki)** for system diagrams, bundle metrics, security assessment, and tracked issues (`#1`–`#11`).
+See the full **[Architecture Review](docs/architecture-review-and-roadmap.md)**, **[UI Design Review](docs/ui-design-review.md)**, and **[Wiki](https://github.com/punkueberfall/BikeTourPlanner/wiki)** for system diagrams, bundle metrics, security assessment, and delivered milestones (`#1`–`#12`).
 
 ---
 
@@ -163,6 +166,8 @@ See the full **[Architecture Review](docs/architecture-review-and-roadmap.md)** 
 - **Routing & Map Data:** [BRouter](https://brouter.de/) (MIT) over [OpenStreetMap](https://www.openstreetmap.org/) data (ODbL)
 - **Elevation & 3D Terrain:** SRTM (embedded in BRouter `.rd5` segments) and [Tilezen Joerd](https://github.com/tilezen/joerd) Terrarium tiles (MapLibre 3D relief)
 - **Vector Map Tiles:** [OpenFreeMap](https://openfreemap.org/) © OpenMapTiles, data © OpenStreetMap contributors
+- **Place/Pass Search & Climb Naming:** [Photon](https://photon.komoot.io/) (OSM data, keyless)
+- **Live Wind, Summit Snow & Pass Closures:** [Open-Meteo](https://open-meteo.com/) (keyless), [Overpass API](https://overpass-api.de/) (OSM `access:conditional`), and optional [TomTom Traffic Incidents v5](https://developer.tomtom.com/) (`TOMTOM_API_KEY`)
 - **Typography & Icons:** Barlow & Barlow Condensed (SIL OFL 1.1), Lucide Icons (ISC) — see [`NOTICE`](NOTICE)
 
 ---

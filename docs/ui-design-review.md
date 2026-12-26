@@ -1,10 +1,10 @@
 # BikeTourPlanner — UI/UX Design Review
 
-> **Audit Date:** 2026-12-26 · **Reference Standards:** Vercel Web Interface Guidelines, Apple Human Interface Guidelines (Maps & Sheets), Material Design 3, Linear / Refactoring UI
+> **Audit & Polish Date:** 2026-12-26 · **Reference Standards:** Vercel Web Interface Guidelines, Apple Human Interface Guidelines (Maps & Sheets), Material Design 3, Linear / Refactoring UI · **Design Rule:** Preserve BikeTourPlanner's signature teal/slate palette, Barlow Condensed numerals, and ridge-panorama identity — focus strictly on usability & ergonomics.
 
 ---
 
-## What Already Works Very Well
+## What Makes the Visual Design Stand Out
 
 - **Cohesive Visual Identity:** Custom teal/deep-slate palette with `light-dark()` CSS tokens, matched MapLibre dark map recoloring (`DARK_MAP`), and expressive Barlow Condensed display numerals with `font-variant-numeric: tabular-nums`.
 - **Strong Core Accessibility:** Semantic landmarks, `<fieldset>`/`<legend>`, `aria-pressed`, `aria-current`, keyboard-navigable `role="slider"` elevation & year charts (`ArrowLeft`/`ArrowRight`/`PageUp`/`PageDown`/`Home`/`End`), screen-reader labels, and `prefers-reduced-motion: reduce` support.
@@ -12,13 +12,13 @@
 
 ---
 
-## Audit Summary & Actionable Findings
+## Usability Audit & Delivered Improvements (`v1.2`)
 
-| # | Guideline Principle | Current Finding in BikeTourPlanner | Fix Plan | Tracked Issue |
-| --- | --- | --- | --- | :---: |
-| 1 | **44 px Touch Targets & Zero Tap Delay** (Apple HIG, Vercel HIG) | Global `touch-action: manipulation` and `-webkit-tap-highlight-color: transparent` are not set; ride-date removal chips in `Tours.tsx` (`.rides button`) are `32×32 px` and MapLibre zoom/geolocate controls are `36×36 px`. | Apply `touch-action: manipulation` & clean tap highlight globally on controls; raise `.rides button` and `.maplibregl-ctrl-group button` targets to `>= 40–44 px`. | [#8](https://github.com/punkueberfall/BikeTourPlanner/issues/8) |
-| 2 | **Scroll Containment & Zero Layout Jitter** (Apple HIG Sheets, Vercel HIG) | Scrollable `.panel` (desktop sidebar & mobile sheet) and `.points` list omit `overscroll-behavior: contain` and desktop `scrollbar-gutter: stable`, allowing mobile scroll bleed onto the map and desktop width shifts. | Add `overscroll-behavior: contain` to `.panel` and `.points`, and `scrollbar-gutter: stable` to desktop `.panel`. | [#8](https://github.com/punkueberfall/BikeTourPlanner/issues/8) |
-| 3 | **Tactile Micro-Interactions** (Linear, Material 3) | Primary/secondary buttons, tab toggles, suggestion cards, and map tool pills only change border/background on hover without subtle press feedback or unified transition timing. | Add restrained active press feedback (`scale(0.985)` with `150 ms cubic-bezier(0.2, 0, 0, 1)`), disabled under `prefers-reduced-motion: reduce`. | [#8](https://github.com/punkueberfall/BikeTourPlanner/issues/8) |
-| 4 | **Responsive Orientation & Sheet Ergonomics** (Apple HIG Sheets) | `Planner.tsx` and `RouteDetail.tsx` read `window.innerWidth` directly during render without subscribing to resize events; mobile `.panel.open` bottom sheet lacks a backdrop scrim and `Escape`-key dismissal. | Replace static `window.innerWidth` checks with a reactive `useMediaQuery` hook; add a dismissible backdrop scrim and `Escape` handler for the mobile settings sheet. | [#9](https://github.com/punkueberfall/BikeTourPlanner/issues/9) |
-| 5 | **Form State Clarity & Controlled Inputs** (Vercel HIG, Refactoring UI) | `RouteDetail.tsx` (L95) uses an uncontrolled `defaultValue={settings.weight}` input, and the Planner save bar does not distinguish between an already-saved tour and unsaved edits. | Synchronize the weight input cleanly with `settings.weight` and show a clear saved/modified visual cue on the Planner save action. | [#9](https://github.com/punkueberfall/BikeTourPlanner/issues/9) |
-| 6 | **Geographic Context in Elevation Profile** (Maps & Sports UX) | `RouteHero.tsx` and `RouteDetail.tsx` number climbs generically (`Anstieg 1`, `Anstieg 2`) without summit, pass, or destination names. | Surface pass/summit names for major climbs and the route destination via offline OSM pass data + cached Photon reverse geocoding without cluttering small climbs. | [#11](https://github.com/punkueberfall/BikeTourPlanner/issues/11) |
+| # | Guideline Principle | Delivered Improvement | Issue | Status |
+| --- | --- | --- | :---: | :---: |
+| 1 | **44 px Touch Targets & Zero Tap Delay** (Apple HIG, Vercel HIG) | Applied global `touch-action: manipulation` & `-webkit-tap-highlight-color: transparent`; raised MapLibre controls to `44×44 px` and ride-chip delete buttons to `40×40 px`. | [#8](https://github.com/punkueberfall/BikeTourPlanner/issues/8) | ✅ Done |
+| 2 | **Scroll Containment & Zero Layout Jitter** (Apple HIG Sheets, Vercel HIG) | Added `overscroll-behavior: contain` on `.panel` & `.points` and desktop `scrollbar-gutter: stable` on `.panel`. | [#8](https://github.com/punkueberfall/BikeTourPlanner/issues/8) | ✅ Done |
+| 3 | **Tactile Micro-Interactions** (Linear, Material 3) | Added restrained active press feedback (`scale(0.985)` with `150 ms cubic-bezier(0.2, 0, 0, 1)`), respecting `prefers-reduced-motion: reduce`. | [#8](https://github.com/punkueberfall/BikeTourPlanner/issues/8) | ✅ Done |
+| 4 | **Responsive Orientation & Sheet Ergonomics** (Apple HIG Sheets) | Replaced static `window.innerWidth` checks with reactive `useMediaQuery`; added dismissible backdrop scrim + `Escape` dismissal for the mobile settings sheet. | [#9](https://github.com/punkueberfall/BikeTourPlanner/issues/9) | ✅ Done |
+| 5 | **Form State Clarity & Controlled Inputs** (Vercel HIG, Refactoring UI) | Synchronized rider weight input cleanly with `settings.weight` and added a **Gespeichert / Speichern** status indicator in the Planner dock. | [#9](https://github.com/punkueberfall/BikeTourPlanner/issues/9) | ✅ Done |
+| 6 | **Geographic Context on Map & Profile** (Maps & Sports UX) | Added cached Photon pass/summit & destination labels in `RouteHero`/`RouteDetail`, pulsing search highlight pin with `+ Punkt`, highlighted route climbs & pass climb approaches on `MapView`, and closure/snow warning banners. | [#11](https://github.com/punkueberfall/BikeTourPlanner/issues/11), [#12](https://github.com/punkueberfall/BikeTourPlanner/issues/12) | ✅ Done |

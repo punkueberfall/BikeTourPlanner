@@ -1,112 +1,86 @@
 # BikeTourPlanner — Architecture Review & Cycling Roadmap
 
-> **Audit Date:** 2026-12-26 · **Baseline Branch / Commit:** `main` (`b38ecaa` / BRouter `9667dec`) · **Test Suite:** 5 unit files / 38 tests passing (+ 19 live integration tests, Vitest 5.1.2) · **Build:** `tsc --noEmit` + Vite 8.4.6 clean (PWA precache 2,024 KiB)
+> **Audit & Delivery Date:** 2026-12-26 · **Baseline Branch / Commit:** `main` (`5235156`) · **Test Suite:** 12 unit/integration files / **64 tests passing** (+ 19 live routing tests, Vitest 5.1.2) · **CI:** GitHub Actions green (`typecheck` + `test` + `build`)
 
 ---
 
 ## 1. System Architecture Assessment
 
-BikeTourPlanner (`main`) uses a clean client-heavy PWA architecture backed by a stateless local/NAS **BRouter 1.7.11** routing engine, with strict separation between pure TypeScript domain modules (`web/src/lib/`) and React UI (`web/src/ui/`). *(The `graphhopper` branch keeps the earlier GraphHopper 11 version runnable side by side on separate ports.)*
+BikeTourPlanner (`main`) follows a clean, offline-first PWA architecture backed by a stateless local/NAS **BRouter 1.7.11** routing engine and a zero-dependency Node sidecar (`nas/sync.mjs`) for tour sync, on-demand `.rd5` tile downloads, and optional TomTom live closure checks. Layer isolation is enforced automatically by [`web/test/architecture.test.ts`](../web/test/architecture.test.ts) (**zero React/UI/MapLibre imports in `web/src/lib/`**, **zero circular imports** across `web/src/`). *(The `graphhopper` branch keeps the earlier GraphHopper 11 version preserved.)*
 
 ```mermaid
 flowchart LR
   subgraph Client["Client PWA (React 19 + Vite 8 + MapLibre GL)"]
-    Shell["App.tsx (Hash Router, Theme, SW, Toast)"]
-    State["usePlanner.ts (Strokes, Undo/Redo, Draft)"]
+    Shell["App.tsx + ErrorBoundary + SyncStatus"]
+    State["usePlanner.ts (Debounced Draft, 50-Step Undo)"]
     UI["src/ui/* (Planner, MapView, RouteHero, RouteDetail, Tours, Analytics)"]
     Shell --> UI
     Shell --> State --> UI
   end
 
   subgraph Domain["Pure Domain Core (web/src/lib/ — zero React)"]
-    Types["rideTypes.ts (7 Ride Types, 5 Ways, BRF Cost Multipliers)"]
-    Sketch["sketch.ts (Simplification & Density-Based Waypoint Sampling)"]
-    Routing["routing.ts (BRouter Client, Island Pruning, WayTags Facts)"]
-    Suggest["suggest.ts (12-Heading Search & Ranking)"]
-    Profile["profile.ts (Elevation Smoothing, Climbs, FTP Physics)"]
-    Data["gpx.ts, stats.ts, store.ts (IDB/LS), format.ts"]
+    Types["rideTypes.ts (7 Ride Types, 5 Ways, BRF Costs)"]
+    Routing["routing.ts, sketch.ts, suggest.ts (6-Worker Pool), approaches.ts"]
+    Physics["profile.ts (SRTM Smoothing, Climbs, FTP + Wind Physics)"]
+    Intel["places.ts (Photon), weather.ts (Open-Meteo), closures.ts (3-Source)"]
+    Data["gpx.ts, stats.ts, store.ts (IDB/LS), sync.ts (LWW + Tombstones)"]
   end
 
-  subgraph Edge["Local Proxy / NAS Nginx"]
-    Proxy["Vite /brouter Proxy (dev) · nginx = /brouter (NAS)"]
+  subgraph NAS["NAS Docker Stack (nas/)"]
+    Nginx["nginx (Security Headers, Rate Limits, /brouter + /api/)"]
+    Sidecar["sync sidecar (sync.mjs + tiles.mjs + closures.mjs, ~25 MB RAM)"]
+    BR["BRouter 1.7.11 (ride.brf + 5x5° .rd5 tiles)"]
+    VolTiles[("tiles volume (.rd5)")]
+    VolTours[("tours volume (tours.json + .1..3)")]
+    Nginx --> Sidecar
+    Sidecar -->|On-Demand .rd5 Pipeline| BR
+    Sidecar <--> VolTiles
+    BR --> VolTiles
+    Sidecar <--> VolTours
   end
 
-  subgraph Engine["BRouter 1.7.11 (64-Thread RouteServer)"]
-    BR["POST /brouter (profile=ride, format=geojson, profile:* overrides)"]
-    ProfileBRF["routing/profiles/ride.brf + lookups.dat"]
-    TilesRD5["5x5° .rd5 Segments (SRTM + OSM Tags, no import)"]
-    BR --> ProfileBRF
-    BR --> TilesRD5
-  end
-
-  subgraph Storage["Browser Storage & External Tiles"]
-    IDB["IndexedDB (Tours) + localStorage (Settings/Draft)"]
-    MapTiles["OpenFreeMap Vector Tiles + Tilezen Terrarium DEM (SW cached)"]
+  subgraph External["Optional / Keyless External Services"]
+    Open["OpenFreeMap · Tilezen DEM · Photon · Open-Meteo · Overpass"]
+    TomTom["TomTom Incidents v5 (optional TOMTOM_API_KEY, 10-min cache)"]
   end
 
   UI --> Domain
   State --> Domain
-  Routing -->|Same-origin POST form-urlencoded| Proxy --> BR
-  Data --> IDB
-  UI --> MapTiles
+  Routing -->|Same-origin POST /brouter| Nginx
+  Data -->|Offline-first POST /api/tours/sync| Nginx
+  Intel --> Open
+  Sidecar -->|Server-side proxy| TomTom
 ```
 
-### Codebase Footprint (Verified on `main`)
-- **Total TypeScript/TSX (`web/src/`):** ~2,780 LOC across 19 source files + **1,630 LOC** stylesheet (`styles.css`) + **118 LOC** BRouter profile (`routing/profiles/ride.brf`).
-- **Largest files:** `styles.css` (1,630), `Planner.tsx` (596), `MapView.tsx` (420), `Analytics.tsx` (376), `App.tsx` (295), `routing.ts` (231), `RouteHero.tsx` (230).
-- **Production bundle (`vite build`):**
-  - `dist/assets/index-*.js`: **294.82 kB** (96.23 kB gzip) — down from 582 kB after dropping `@turf/buffer` (`@turf/jsts`).
-  - `dist/assets/MapView-*.js`: **1,025.91 kB** (272.34 kB gzip) — lazy-loaded.
+### Verified Metrics (`v1.2`)
+- **Automated Tests:** `12` test files / **`64` unit, architecture, sync, tile-pipeline & closure tests passing** in `< 1 s` (plus `19` live BRouter integration tests).
+- **Production Bundle (`vite build`):**
+  - `dist/assets/index-*.js`: **325.67 kB** (`106.66 kB` gzip) — down from 582 kB on the old GraphHopper branch (`@turf/jsts` removed) despite adding place search, climb naming, climb approaches, live wind, closure checks, and tour sync.
+  - `dist/assets/MapView-*.js`: **1,030.73 kB** (`273.33 kB` gzip) — lazy-loaded.
   - `dist/assets/maplibre-gl-worker-*.js`: **503.70 kB** — dedicated web worker.
-  - `dist/assets/Analytics-*.js`: **10.53 kB** (3.89 kB gzip) — lazy-loaded.
-  - `dist/assets/index-*.css` (25.91 kB) + `MapView-*.css` (71.20 kB).
+  - `dist/assets/Analytics-*.js`: **10.54 kB** (`3.89 kB` gzip) — lazy-loaded.
 
-### What Is Already Excellent
-- **Pure, React-free domain core (`web/src/lib/`):** All routing, geometry, climb detection, riding-time physics, GPX parsing, and statistics are isolated from React and cleanly unit-tested (`38` fast unit tests in `< 1 s`).
-- **Lean, zero-import worldwide routing (`BRouter 1.7.11` + `ride.brf`):** Dropping GraphHopper's graph import & `@turf/jsts` cut the main bundle nearly in half (294.8 kB), enabled multi-region/worldwide `.rd5` tiles, and allowed direct Portainer Git builds (`nas/Dockerfile` with `sha256sum` verification).
-- **Smart BRouter security isolation & heuristics:** `nas/nginx.conf` exposes strictly `location = /brouter` (blocking BRouter profile uploads); `routing.ts` leverages `correctMisplacedViaPoints=1` and strips island/unmapped via points; `suggest.ts` drops lake-detour routes (`> 2×` target) and enforces ≥ 45° angular diversity.
-- **Self-hosted & offline-first craftsmanship:** Plain-HTTP NAS compatibility (`crypto.getRandomValues` fallback for `newId()`), atomic IndexedDB commits (`tx.oncomplete`), Cloudflare Access expired-session recovery (`opaqueredirect` → `/brouter/login`), and comprehensive headless Chrome E2E verification (`scripts/check.mjs`).
-
-### Concrete Architecture, Reliability, Performance & Security Gaps Found
-
-| Area | Finding | Impact | Tracked Issue |
-| --- | --- | --- | :---: |
-| **Render Performance** | `Planner.tsx` (L252) runs `buildProfile` + `rideTimes` inline on every render for every suggestion card (including 60 fps elevation panorama hovers); `chunkSizeWarningLimit: 1200` hides future regressions in the now-295 kB entry chunk. | Avoidable main-thread CPU burn on every pointer move while inspecting suggestions. | [#1](https://github.com/punkueberfall/BikeTourPlanner/issues/1) |
-| **Unbounded BRouter Burst** | `suggest.ts` fires up to **48 concurrent `attempt()` chains** (`2 targets × 2 widths × 12 headings`) via unbounded `Promise.allSettled`, close to BRouter's 64-thread hard cap (above which BRouter kills oldest active requests); `routing.ts` has no client-side `AbortSignal.timeout`. Note also `WAYS` `side`/`bikeonly` use cost factors `15–20` despite `ride.brf` guidance to keep factors `<= 10`. | Two overlapping searches or quick re-searches can trigger request kills & RAM/CPU spikes on a 1 GB NAS container; stalled proxies hang indefinitely. | [#2](https://github.com/punkueberfall/BikeTourPlanner/issues/2) |
-| **GPX Crash & Edge Bugs** | `TrackShape` (`bits.tsx` L124–125) spreads `Math.min(...lon)` / `Math.max(...lon)` over undecimated imported GPX coordinates (`RangeError: Maximum call stack size exceeded` on long 1 Hz tracks); `fromGpx` treats empty `lat=""`/`lon=""` as `0` (Null Island) and only checks `points[0]` for `<time>`. | Large Garmin/Strava GPX imports crash Tours/Detail views; malformed GPX attributes corrupt tracks silently. | [#3](https://github.com/punkueberfall/BikeTourPlanner/issues/3) |
-| **Hardcoded Graz Map Center** | Despite worldwide BRouter `.rd5` coverage (EU + Taiwan defaults), `MapView.tsx` and `Planner.tsx` always initialize on Graz (`[15.4395, 47.0707]`) without persisting the last viewport. | Users outside Styria must pan across Europe on every fresh visit. | [#4](https://github.com/punkueberfall/BikeTourPlanner/issues/4) |
-| **NAS Security & CF Access** | `nas/nginx.conf` omits browser security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), body-size caps, and `limit_req`; `vite.config.ts` omits `/^\/cdn-cgi\//` from SW `navigateFallbackDenylist`; `docker-compose.yml` lacks container healthchecks; `npm audit` flags 4 moderate build-time advisories (`glob`/`minimatch`). | Missing defense-in-depth headers & rate limits; potential Service Worker interference with Cloudflare Access login routes. | [#5](https://github.com/punkueberfall/BikeTourPlanner/issues/5) |
-| **CI & Automated Guardrails** | No `.github/workflows/ci.yml`, no ESLint/Prettier verification (despite `.prettierrc`), no automated `architecture.test.ts` enforcing React-free `lib/`, and `store.ts` `parseBackup` uses `any` without coordinate/enum range checks. | Regressions, layer leaks, and malformed backup imports are not caught automatically in PRs. | [#6](https://github.com/punkueberfall/BikeTourPlanner/issues/6) |
-| **Resilience & Modularization** | No React Error Boundary (WebGL loss or corrupt state blanks the app); `usePlanner.ts` serializes full route geometry to `localStorage` on every keystroke and keeps unbounded undo history; `Planner.tsx` (596 LOC) and `styles.css` (1,630 LOC) are monolithic. | Higher maintenance friction and unnecessary main-thread serialization overhead. | [#7](https://github.com/punkueberfall/BikeTourPlanner/issues/7) |
-| **UI/UX Ergonomics & Mobile** | Missing global `touch-action: manipulation`, `< 44 px` touch targets (`.rides button`, MapLibre controls), missing scroll containment, non-reactive `window.innerWidth` height checks in `RouteHero` callers, and no mobile sheet scrim / Escape dismiss. | Suboptimal mobile ergonomics and stale hero layout after orientation change. | [#8](https://github.com/punkueberfall/BikeTourPlanner/issues/8), [#9](https://github.com/punkueberfall/BikeTourPlanner/issues/9) |
+### What Is Strong
+- **Enforced architectural boundaries:** `web/test/architecture.test.ts` guarantees `web/src/lib/` stays 100 % React/UI-free and circular-import-free on every CI run.
+- **Zero-import worldwide routing with on-demand `.rd5` pipeline (`nas/tiles.mjs`):** Missing 5×5° tiles download transparently on first route click in any new region (streamed atomically `.part` → `rename`, concurrent-request deduplication, 24 h ocean-404 negative cache, 500 MB free-disk guard).
+- **Resilient, offline-first multi-device sync (`nas/sync.mjs` + `web/src/lib/sync.ts`):** Zero-dependency Node sidecar (~25 MB RAM) with atomic writes, 3 rotating backups, deterministic per-tour LWW merge, ride-date & place-name union, 90-day tombstones, and silent `404` fallback when running locally without a NAS.
+- **Defense-in-depth NAS operations:** Strict `location = /brouter` & `/api/` isolation, security headers, rate limits, Docker healthchecks, SHA-256 verification of BRouter downloads, `/^\/cdn-cgi\//` & `/^\/api\//` Service-Worker denylist, and server-side-only `TOMTOM_API_KEY`.
 
 ---
 
-## 2. Cycling Planner Community Perspective (2025–2026)
+## 2. Architecture Audit Findings & Delivery Status (All Delivered in `v1.2`)
 
-Common high-value features requested by road, gravel, and touring cyclists:
-
-1. **Named Major Climbs & Destination in Elevation Profile ([#11](https://github.com/punkueberfall/BikeTourPlanner/issues/11)):** Because BRouter `.rd5` segments do not carry street or POI names, combining a compact offline OSM pass/saddle index (`mountain_pass=yes`, `natural=saddle`, ODbL / Wikidata CC0) with cached keyless Photon reverse geocoding gives major climbs and the route destination meaningful names in `RouteHero` and `RouteDetail`.
-2. **Instant Place / Pass Search ([#10](https://github.com/punkueberfall/BikeTourPlanner/issues/10)):** Essential now that BRouter covers all of Europe (and beyond) so users can jump straight to a mountain pass or train station.
-3. **Wind & Weather Reality + Cross-Device Sync ([#10](https://github.com/punkueberfall/BikeTourPlanner/issues/10)):** Opt-in Open-Meteo wind vectors sharpen FTP riding times, and an optional lightweight NAS tour sync avoids manual JSON backup transfers between desktop and phone.
-
----
-
-## 3. Prioritized Issue Backlog
-
-### Phase 1 — Correctness, Performance & Hardening (Immediate Priority)
-- **#1** `perf(web)` — Memoize suggestion riding-time calculations in `Planner.tsx` & tighten chunk limit
-- **#2** `perf(suggest)` — Bound concurrent BRouter requests + add per-request timeouts & progress
-- **#3** `fix(gpx)` — Prevent stack overflow on large GPX tracks & guard empty lat/lon attributes
-- **#4** `fix(map)` — Persist last viewport / use geolocation instead of always opening on hardcoded Graz
-- **#5** `arch(ops)` — Add NAS nginx security headers & rate limits, `/cdn-cgi/` SW bypass & Docker healthchecks
-- **#6** `arch(ci)` — Add GitHub Actions CI workflow, lint/format checks & `architecture.test.ts`
-
-### Phase 2 — UI/UX Polish & Structural Refactoring
-- **#8** `ui(ergonomics)` — `touch-action: manipulation`, 44 px touch targets, scroll containment & press states
-- **#9** `ui(mobile)` — Reactive `RouteHero` resize handling, bottom-sheet scrim/Escape dismiss & unsaved cue
-- **#7** `arch(web)` — React Error Boundary, debounced draft persistence + bounded undo, decompose `Planner.tsx` & `styles.css`
-
-### Phase 3 — High-Value Cycling Features (Roadmap)
-- **#11** `feat(profile)` — Label major climbs & destination in elevation panorama (offline OSM passes + cached Photon reverse geocoding)
-- **#10** `feat(bike)` — Keyless address/POI search, opt-in Open-Meteo wind-aware riding time & optional self-hosted NAS tour sync
+| Issue | Area | Resolution Delivered on `main` | Status |
+| :---: | --- | --- | :---: |
+| [#1](https://github.com/punkueberfall/BikeTourPlanner/issues/1) | **Render Perf** | Memoized suggestion riding-time calculations in `Planner.tsx` (zero physics recomputation on 60 fps elevation hovers). | ✅ Closed |
+| [#2](https://github.com/punkueberfall/BikeTourPlanner/issues/2) | **BRouter Concurrency** | Added 6-worker `runPool` with incremental progress in `suggest.ts` and client-side `AbortSignal` timeout in `routing.ts`. | ✅ Closed |
+| [#3](https://github.com/punkueberfall/BikeTourPlanner/issues/3) | **GPX Safety** | Replaced spread `Math.min/max` with stack-safe `minMax()` (verified at 150k points); guarded empty `lat=""`/`lon=""`/`<ele/>` and delayed/`<metadata>` timestamps. | ✅ Closed |
+| [#4](https://github.com/punkueberfall/BikeTourPlanner/issues/4) | **Worldwide Viewport** | Persisted map `center`/`zoom` in `localStorage` (`loadViewport`/`saveViewport`) with strict bounds validation. | ✅ Closed |
+| [#5](https://github.com/punkueberfall/BikeTourPlanner/issues/5) | **NAS & PWA Security** | Added nginx security headers & `limit_req`, Docker healthchecks, and `/^\/cdn-cgi\//` + `/^\/api\//` in Workbox `navigateFallbackDenylist`. | ✅ Closed |
+| [#6](https://github.com/punkueberfall/BikeTourPlanner/issues/6) | **CI & Guardrails** | Added `.github/workflows/ci.yml`, `architecture.test.ts`, and strict `any`-free `parseBackup` validation. | ✅ Closed |
+| [#7](https://github.com/punkueberfall/BikeTourPlanner/issues/7) | **Resilience & Modularity** | Added German `ErrorBoundary`, debounced draft writes + 50-step undo cap, and extracted `web/src/ui/planner/Controls.tsx`. | ✅ Closed |
+| [#8](https://github.com/punkueberfall/BikeTourPlanner/issues/8) | **UI Ergonomics** | Applied Ortinga Drive usability polish (`touch-action: manipulation`, ≥ 40–44 px touch targets, scroll containment, tactile press states) while preserving original design. | ✅ Closed |
+| [#9](https://github.com/punkueberfall/BikeTourPlanner/issues/9) | **Mobile & Forms** | Added reactive `useMediaQuery` for `RouteHero`, mobile sheet scrim + `Escape` dismiss, controlled weight input, and saved/unsaved button state. | ✅ Closed |
+| [#10](https://github.com/punkueberfall/BikeTourPlanner/issues/10) | **Search, Wind & Sync** | Delivered keyless Photon place/pass search, opt-in Open-Meteo live wind & temperature physics, and optional zero-dep NAS tour sync sidecar (`nas/sync.mjs`). | ✅ Closed |
+| [#11](https://github.com/punkueberfall/BikeTourPlanner/issues/11) | **Named Climbs** | Delivered Photon summit/pass & destination naming cached in `route.placeNames`, shown in `RouteHero` (major climbs + destination) and `RouteDetail` climb list. | ✅ Closed |
+| [#12](https://github.com/punkueberfall/BikeTourPlanner/issues/12) | **Pass Closures & Map Climbs** | Delivered 3-source closure checks (optional TomTom Incidents proxy + OSM `access:conditional` + Open-Meteo summit snow/frost), route climb map highlights, and automatic pass climb-approach discovery (`approaches.ts`). | ✅ Closed |
