@@ -13,7 +13,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { Feature, FeatureCollection } from 'geojson'
 import { Hand, Mountain, Pencil } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Corridor, Point2, Point3 } from '../lib/routing'
+import type { Point2, Point3 } from '../lib/routing'
 import type { Stroke } from '../lib/sketch'
 
 setWorkerUrl(workerUrl)
@@ -23,7 +23,6 @@ interface Props {
     /** drawing adds strokes; picking only reports taps */
     mode: 'draw' | 'pick'
     strokes: Stroke[]
-    corridor: Corridor | null
     route: Point3[] | null
     alternatives: Point3[][]
     selected: number | null
@@ -110,8 +109,7 @@ export default function MapView(props: Props) {
         (map.current?.getSource(id) as GeoJSONSource | undefined)?.setData(collection(features))
 
     const sync = () => {
-        const { strokes, corridor, route, alternatives, selected } = latest.current
-        set('corridor', corridor ? [corridor] : [])
+        const { strokes, route, alternatives, selected } = latest.current
         showStrokes(map.current, strokes)
         set('route', route ? [lineOf(route)] : [])
         set(
@@ -158,7 +156,7 @@ export default function MapView(props: Props) {
                 maxzoom: 13,
                 attribution: 'Relief: <a href="https://github.com/tilezen/joerd">Tilezen Joerd</a>',
             })
-            for (const id of ['corridor', 'alternatives', 'sketch', 'taps', 'route'])
+            for (const id of ['alternatives', 'sketch', 'taps', 'route'])
                 m.addSource(id, { type: 'geojson', data: collection([]) })
             for (const { id, type } of latest.current.dark ? m.getStyle().layers : []) {
                 for (const [layers, property, colour] of DARK_MAP)
@@ -170,7 +168,6 @@ export default function MapView(props: Props) {
             const firstLabel = m.getStyle().layers.find(l => l.type === 'symbol')?.id
             const round = { 'line-cap': 'round', 'line-join': 'round' } as const
             m.addLayer({ id: 'hillshade', type: 'hillshade', source: 'dem', layout: { visibility: 'none' } }, firstLabel)
-            m.addLayer({ id: 'corridor', type: 'fill', source: 'corridor', paint: { 'fill-color': '#ff7a59', 'fill-opacity': 0.12 } })
             m.addLayer({ id: 'sketch', type: 'line', source: 'sketch', filter: ['==', ['get', 'freehand'], true], layout: round, paint: { 'line-color': '#ff5a36', 'line-width': 9, 'line-opacity': 0.45 } })
             m.addLayer({ id: 'alternatives-case', type: 'line', source: 'alternatives', layout: round, paint: { 'line-color': '#fff', 'line-width': 6 } })
             m.addLayer({ id: 'alternatives', type: 'line', source: 'alternatives', layout: round, paint: { 'line-color': '#4d8790', 'line-width': 3.5 } })
@@ -207,7 +204,7 @@ export default function MapView(props: Props) {
         else map.current?.setStyle(STYLES[props.dark ? 'dark' : 'light'], { diff: false })
     }, [props.dark])
 
-    useEffect(sync, [props.strokes, props.corridor, props.route, props.alternatives, props.selected])
+    useEffect(sync, [props.strokes, props.route, props.alternatives, props.selected])
 
     useEffect(() => {
         const m = map.current

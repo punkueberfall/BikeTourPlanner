@@ -1,7 +1,7 @@
 /** Runs against the real routing server: `npm run test:live` with routing/serve.ps1 up. */
 import { beforeAll, describe, expect, it } from 'vitest'
 import { RIDE_TYPES, WAYS } from '../src/lib/rideTypes'
-import { fetchRoute, findSpurs, type Point2 } from '../src/lib/routing'
+import { fetchRoute, metres, type Point2, type Point3 } from '../src/lib/routing'
 import { planSketch, type Stroke } from '../src/lib/sketch'
 import { fits, retraced, suggest, type Range, type Search } from '../src/lib/suggest'
 
@@ -11,18 +11,24 @@ const hills: Stroke = Array.from({ length: 30 }, (_, i) => {
     return [15.2 + 0.18 * s + Math.sin(s * 14) * 0.01, 47.05 + 0.07 * s + Math.cos(s * 9) * 0.01]
 })
 
+/** Length of the way that the route takes back exactly as it came, turning at point i. */
+function spurAt(coords: Point3[], i: number): number {
+    let length = 0
+    for (let k = 1; coords[i - k] && coords[i + k] && metres(coords[i - k], coords[i + k]) === 0; k++) length += metres(coords[i + k - 1], coords[i + k])
+    return length
+}
+
 describe.runIf(import.meta.env.MODE === 'live')('live routing', () => {
     beforeAll(() => {
         const real = globalThis.fetch
-        const server = process.env.GH_URL ?? 'http://localhost:8989'
-        globalThis.fetch = (url, init) => real(String(url).replace(/^\/gh/, server), init)
+        const server = process.env.BROUTER_URL ?? 'http://127.0.0.1:17777'
+        globalThis.fetch = (url, init) => real(server + String(url), init)
     })
 
     it.each([0, 55, 100])('sketch at fidelity %i has no dead-end detours', async fidelity => {
         const plan = planSketch([hills], fidelity, 'tour')!
         const route = await fetchRoute(plan)
-        const back = findSpurs(route.coords, [route.coords[0], ...route.coords.slice(1, -1), route.coords.at(-1)!])
-        expect(Math.max(...back.map(s => s.length))).toBeLessThan(400)
+        expect(Math.max(...route.coords.map((_, i) => spurAt(route.coords, i)))).toBeLessThan(400)
         console.log(`fidelity ${fidelity}: ${(route.distance / 1000).toFixed(1)} km, +${route.ascend.toFixed(0)} m`)
     })
 

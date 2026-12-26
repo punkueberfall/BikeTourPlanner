@@ -1,7 +1,7 @@
 BikeTourPlanner
 Copyright 2026 Stefan Zuegg
 
-Routing uses GraphHopper (Apache-2.0) over OpenStreetMap data (ODbL).
+Routing uses BRouter (MIT) over OpenStreetMap data (ODbL).
 Elevation from SRTM; terrain tiles by Tilezen Joerd.
 Map tiles by OpenFreeMap (c) OpenMapTiles, data (c) OpenStreetMap contributors.
 Fonts Barlow and Barlow Condensed (SIL Open Font License 1.1). Icons by Lucide (ISC).

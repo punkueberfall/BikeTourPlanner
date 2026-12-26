@@ -277,7 +277,6 @@ export default function Planner({ planner, settings, dark, onSave, notify }: Pro
                         dark={dark}
                         mode={tab === 'draw' ? 'draw' : 'pick'}
                         strokes={state.strokes}
-                        corridor={tab === 'draw' ? state.corridor : null}
                         route={state.route?.coords ?? null}
                         alternatives={alternatives}
                         selected={selected}

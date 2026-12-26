@@ -2,6 +2,7 @@
 routing/vendor/
 routing/data/
 routing/logs/
+routing/profiles/lookups.dat
 routing/*.zip
 
 # --- frontend ---

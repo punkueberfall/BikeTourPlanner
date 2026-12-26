@@ -1,0 +1,6 @@
+*
+!nas
+!routing/profiles/ride.brf
+!web
+web/node_modules
+web/dist

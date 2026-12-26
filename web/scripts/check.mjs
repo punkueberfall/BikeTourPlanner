@@ -88,7 +88,7 @@ try {
         await page.click('.maplibregl-ctrl-zoom-in')
         await wait(500)
     }
-    const spots = [at(0.5, 0.15), at(0.2, 0.3)]
+    const spots = [at(0.5, 0.15), at(0.45, 0.4)]
     for (const spot of spots) await page.mouse.click(...spot)
     await ready()
     const pins = [await middle('.pin-start'), await middle('.pin-finish')]
@@ -214,6 +214,7 @@ try {
     ok(`offline message: ${await text('.map-error')}`)
     await page.setOfflineMode(false)
     await page.waitForFunction(() => !document.querySelector('.map-error'), { timeout: 12_000 })
+    await ready()
     ok('planning continues by itself once the server is back')
 
     const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors')
@@ -227,8 +228,8 @@ try {
     const redirect = (r, location) => r.respond({ status: 302, headers: { location } })
     tab.on('request', r => {
         const { pathname } = new URL(r.url())
-        if (pathname === '/gh/route') redirect(r, 'https://login.invalid/')
-        else if (pathname === '/gh/login') r.respond({ status: 200, contentType: 'text/html', body: 'login page' })
+        if (pathname === '/brouter') redirect(r, 'https://login.invalid/')
+        else if (pathname === '/brouter/login') r.respond({ status: 200, contentType: 'text/html', body: 'login page' })
         else r.continue()
     })
     await tab.goto(APP)

@@ -1,17 +1,23 @@
-/** What kind of ride the user wants. Each type shapes the routing, the ranking of suggestions and the time estimate. */
-export interface Rule {
-    if: string
-    multiply_by: string
-}
+/**
+ * Cost factors of routing/profiles/ride.brf: 1 is neutral, 5 makes such a way count five times its length.
+ * Above about 10 a waypoint in a forest makes BRouter search a huge area for nearly the same route.
+ */
+export type Costs = Partial<
+    Record<
+        | 'unpaved' | 'paved' | 'cobble' | 'slow' | 'residential' | 'primary' | 'secondary' | 'tertiary'
+        | 'nocycleway' | 'noroute' | 'climb' | 'flat' | 'traffic',
+        number
+    >
+>
 
+/** What kind of ride the user wants. Each type shapes the routing, the ranking of suggestions and the time estimate. */
 export interface RideType {
     id: string
     name: string
     hint: string
     /** hero sky colour, light and dark */
     sky: [string, string]
-    /** GraphHopper priority rules. Factors must stay <= 1: Landmarks routing rejects anything that makes edges cheaper. */
-    rules: Rule[]
+    costs: Costs
     /** share of FTP held uphill, used by the riding-time model */
     effort: number
     /** rolling resistance coefficient */
@@ -35,20 +41,8 @@ export interface RouteFacts {
     cycleway?: number
 }
 
-const UNPAVED =
-    'surface == GRAVEL || surface == FINE_GRAVEL || surface == COMPACTED || surface == UNPAVED || surface == GROUND || surface == DIRT || surface == GRASS || surface == SAND || (surface == MISSING && (road_class == TRACK || road_class == PATH))'
-const PAVED =
-    'surface == ASPHALT || surface == PAVED || surface == CONCRETE || surface == PAVING_STONES || (surface == MISSING && road_class != TRACK && road_class != PATH)'
-const BUSY = 'road_class == PRIMARY || road_class == SECONDARY'
-const SLOW = 'road_class == PEDESTRIAN || road_class == FOOTWAY || road_class == LIVING_STREET || road_class == SERVICE'
-
-const rule = (condition: string, factor: number): Rule => ({ if: condition, multiply_by: String(factor) })
-const steeperThan = (percent: number) => `average_slope > ${percent} || average_slope < -${percent}`
-export const AVOID_CLIMBS = rule(steeperThan(3), 0.3)
-export const AVOID_FLAT = rule('average_slope < 2 && average_slope > -2', 0.5)
-
-const MAIN = 'road_class == PRIMARY || road_class == SECONDARY || road_class == TERTIARY'
-const NO_CYCLEWAY = `road_class != CYCLEWAY && (bike_road_access != DESIGNATED || ${MAIN})`
+export const AVOID_CLIMBS: Costs = { climb: 4 }
+export const AVOID_FLAT: Costs = { climb: 0, flat: 2 }
 
 export type WaysId = 'any' | 'quiet' | 'side' | 'bike' | 'bikeonly'
 
@@ -56,36 +50,31 @@ export type WaysId = 'any' | 'quiet' | 'side' | 'bike' | 'bikeonly'
 export interface Ways {
     id: WaysId
     name: string
-    rules: Rule[]
+    costs: Costs
     /** added to the ranking of suggestions, lower is better */
     mismatch: (m: RouteFacts) => number
 }
 
 export const WAYS: Ways[] = [
-    { id: 'any', name: 'Alle Straßen und Wege', rules: [], mismatch: () => 0 },
+    { id: 'any', name: 'Alle Straßen und Wege', costs: {}, mismatch: () => 0 },
     {
         id: 'quiet',
         name: 'Viel befahrene Straßen meiden',
-        // OSM has no traffic counts: road class and speed limit stand in. A missing limit counts as fast, as on most rural roads.
-        rules: [
-            rule('road_class == PRIMARY', 0.1),
-            rule('road_class == SECONDARY', 0.2),
-            rule('road_class == TERTIARY && max_speed > 60', 0.6),
-        ],
+        costs: { primary: 10, secondary: 5, traffic: 6 },
         mismatch: m => m.busy * 4,
     },
-    { id: 'side', name: 'Nur Nebenstraßen', rules: [rule(MAIN, 0.01)], mismatch: m => (m.main ?? 0) * 8 },
+    { id: 'side', name: 'Nur Nebenstraßen', costs: { primary: 20, secondary: 20, tertiary: 20 }, mismatch: m => (m.main ?? 0) * 8 },
     {
         id: 'bike',
         name: 'So viel Radweg wie möglich',
-        rules: [rule(NO_CYCLEWAY, 0.15), rule(MAIN, 0.4)],
+        costs: { nocycleway: 7, primary: 2.5, secondary: 2.5, tertiary: 2.5 },
         mismatch: m => (1 - (m.cycleway ?? 0)) * 3,
     },
     {
         id: 'bikeonly',
         name: 'Nur Radweg',
         // forbidding everything else finds no route at all: hardly any start lies on a cycleway
-        rules: [rule(NO_CYCLEWAY, 0.02), rule(MAIN, 0.3)],
+        costs: { nocycleway: 15, primary: 3, secondary: 3, tertiary: 3 },
         mismatch: m => (1 - (m.cycleway ?? 0)) * 8,
     },
 ]
@@ -100,7 +89,7 @@ export const RIDE_TYPES: RideType[] = [
         name: 'Tour',
         hint: 'Ausgewogen, für alles dazwischen',
         sky: ['#7cc6cf', '#2c7482'],
-        rules: [],
+        costs: {},
         effort: 0.65,
         crr: 0.006,
         length: TOUR_LENGTH,
@@ -111,7 +100,7 @@ export const RIDE_TYPES: RideType[] = [
         name: 'Schnell',
         hint: 'Glatter Asphalt, wenig Abzweigungen',
         sky: ['#ff7a59', '#a8432f'],
-        rules: [rule(UNPAVED, 0.05), rule('surface == COBBLESTONE', 0.3), rule(SLOW, 0.4)],
+        costs: { unpaved: 6, cobble: 3, slow: 2.5 },
         effort: 0.75,
         crr: 0.005,
         length: { ...TOUR_LENGTH, initial: 60 },
@@ -122,7 +111,7 @@ export const RIDE_TYPES: RideType[] = [
         name: 'Hügelig',
         hint: 'So viele Höhenmeter wie möglich',
         sky: ['#b9a7ea', '#62509c'],
-        rules: [rule(UNPAVED, 0.15), AVOID_FLAT],
+        costs: { unpaved: 5, ...AVOID_FLAT },
         effort: 0.75,
         crr: 0.005,
         length: TOUR_LENGTH,
@@ -133,7 +122,7 @@ export const RIDE_TYPES: RideType[] = [
         name: 'Gravel',
         hint: 'Schotter und Forststraßen, kein Trail',
         sky: ['#ffb443', '#8c6820'],
-        rules: [rule(PAVED, 0.2), rule(BUSY, 0.4), rule('mtb_rating > 2', 0.2)],
+        costs: { paved: 5, primary: 2.5, secondary: 2.5 },
         effort: 0.7,
         crr: 0.009,
         length: TOUR_LENGTH,
@@ -144,7 +133,7 @@ export const RIDE_TYPES: RideType[] = [
         name: 'Kriterium',
         hint: 'Kurze, flache Runde zum Wiederholen',
         sky: ['#f4d35e', '#7d6e27'],
-        rules: [rule(UNPAVED, 0.02), rule('surface == COBBLESTONE', 0.1), rule(BUSY, 0.3), AVOID_CLIMBS],
+        costs: { unpaved: 10, cobble: 10, primary: 3, secondary: 3, ...AVOID_CLIMBS },
         effort: 0.95,
         crr: 0.004,
         length: { min: 1, max: 10, step: 0.5, initial: 3 },
@@ -155,7 +144,7 @@ export const RIDE_TYPES: RideType[] = [
         name: 'Zeitfahren',
         hint: 'Flach, gerade, möglichst ungestört',
         sky: ['#a9c4e6', '#446896'],
-        rules: [rule(UNPAVED, 0.02), rule(SLOW, 0.2), rule('road_class == RESIDENTIAL', 0.5), AVOID_CLIMBS],
+        costs: { unpaved: 10, slow: 5, residential: 2, ...AVOID_CLIMBS },
         effort: 0.95,
         crr: 0.004,
         length: { min: 5, max: 60, step: 1, initial: 20 },
@@ -166,7 +155,7 @@ export const RIDE_TYPES: RideType[] = [
         name: 'Genuss',
         hint: 'Radwege und ruhige Straßen',
         sky: ['#9ad0a0', '#3a734c'],
-        rules: [rule('bike_network == MISSING', 0.4), rule(BUSY, 0.2), rule(steeperThan(5), 0.4)],
+        costs: { noroute: 2.5, primary: 5, secondary: 5, climb: 2 },
         effort: 0.55,
         crr: 0.006,
         length: { ...TOUR_LENGTH, max: 100, initial: 35 },
