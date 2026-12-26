@@ -117,11 +117,21 @@ function bboxOf(points: Point2[], padDeg = 0.01): [number, number, number, numbe
     return [minLon - padDeg, minLat - padDeg, maxLon + padDeg, maxLat + padDeg]
 }
 
-/** Filters TomTom incidents down to those actually touching the route (`<= maxDistM`). */
+const MOTORWAY_TOKEN_RE = /(?:^|[\s/,·(])(?:A\d{1,3}[a-z]?|S\d{1,2}|M\d{1,2}|AP-\d+)(?=$|[\s/,·)])/i
+const MOTORWAY_TEXT_RE =
+    /\b(?:autobahn|schnellstra(?:ß|ss)e|autostra(?:ß|ss)e|autostrada|autoroute|motorway|expressway|autopista|autosnelweg)\b/i
+
+export function isMotorwayText(title: string, detail: string): boolean {
+    const text = `${title} ${detail}`
+    return MOTORWAY_TEXT_RE.test(text) || MOTORWAY_TOKEN_RE.test(detail)
+}
+
+/** Filters TomTom incidents down to those actually touching the route (`<= maxDistM`), excluding motorways/expressways. */
 export function matchIncidentsToRoute(incidents: RawIncident[], routePoints: Point2[], maxDistM = 80): RouteWarning[] {
     const out: RouteWarning[] = []
     for (const inc of incidents) {
         if (!inc.coords.length) continue
+        if (isMotorwayText(inc.title, inc.detail)) continue
         // Sample incident vertices to avoid quadratic explosion on long closures
         const step = Math.max(1, Math.floor(inc.coords.length / 25))
         let hit: Point2 | null = null

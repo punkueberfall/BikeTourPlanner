@@ -53,11 +53,32 @@ describe('pass & road closure checks', () => {
                         [15.452, 47.1001],
                     ],
                 },
+                {
+                    id: 'autobahn',
+                    category: 'hazard',
+                    title: 'Hindernisse auf der Fahrbahn',
+                    detail: 'A2/E66/E59 · Gleisdorf-Süd (Süd Autobahn/A2) – Ilz',
+                    coords: [[15.4501, 47.1001]],
+                },
+                {
+                    id: 'schnellstrasse',
+                    category: 'closed',
+                    title: 'Baustelle',
+                    detail: 'S35 · Mixnitz – Frohnleiten',
+                    coords: [[15.4501, 47.1001]],
+                },
+                {
+                    id: 'stelvio',
+                    category: 'closed',
+                    title: 'Wintersperre',
+                    detail: 'SS38 · Passo dello Stelvio',
+                    coords: [[15.4501, 47.1001]],
+                },
                 { id: 'far', category: 'closed', title: 'Andere Straße', detail: 'B67', coords: [[15.45, 47.15]] },
             ],
             route,
         )
-        expect(matched.map(m => m.id)).toEqual(['tt-hit'])
+        expect(matched.map(m => m.id)).toEqual(['tt-hit', 'tt-stelvio'])
         expect(matched[0].severity).toBe('danger')
         expect(nearestProfileIndex(matched[0].point, route)).toBe(1)
     })
@@ -83,6 +104,23 @@ describe('pass & road closure checks', () => {
                         to: 'Rechberg',
                         roadNumbers: ['B64'],
                         events: [{ description: 'Wintersperre' }],
+                    },
+                },
+                {
+                    geometry: {
+                        type: 'LineString',
+                        coordinates: [
+                            [15.65, 47.1],
+                            [15.72, 47.11],
+                        ],
+                    },
+                    properties: {
+                        id: 'inc-a2',
+                        iconCategory: 3,
+                        from: 'Gleisdorf-Süd (Süd Autobahn/A2)',
+                        to: 'Ilz - Fürstenfeld (Süd Autobahn/A2)',
+                        roadNumbers: ['A2', 'E66', 'E59'],
+                        events: [{ description: 'Hindernisse auf der Fahrbahn' }],
                     },
                 },
             ],

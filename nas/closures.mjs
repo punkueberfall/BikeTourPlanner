@@ -1,6 +1,19 @@
 const CACHE_TTL_MS = 10 * 60 * 1000
 const MAX_SPAN_DEG = 4
 
+const MOTORWAY_ROAD_RE = /^(?:A\d{1,3}[a-z]?|S\d{1,2}|M\d{1,2}|AP-\d+)$/i
+const MOTORWAY_TEXT_RE =
+    /\b(?:autobahn|schnellstra(?:ß|ss)e|autostra(?:ß|ss)e|autostrada|autoroute|motorway|expressway|autopista|autosnelweg)\b/i
+
+/** True when a traffic incident belongs to a motorway/expressway where cycling is prohibited. */
+export function isMotorwayIncident({ roadNumbers = [], title = '', detail = '', from = '', to = '' } = {}) {
+    if (Array.isArray(roadNumbers) && roadNumbers.some(r => typeof r === 'string' && MOTORWAY_ROAD_RE.test(r.trim()))) {
+        return true
+    }
+    const text = `${title} ${detail} ${from} ${to}`
+    return MOTORWAY_TEXT_RE.test(text)
+}
+
 export function parseBbox(raw) {
     if (typeof raw !== 'string') return null
     const parts = raw.split(',').map(Number)
@@ -34,10 +47,12 @@ export function normalizeTomTomIncidents(raw) {
         const cat = Number(p.iconCategory)
         const category = cat === 8 ? 'closed' : cat === 5 ? 'ice' : 'hazard'
         const events = Array.isArray(p.events) ? p.events.map(e => e?.description).filter(Boolean) : []
-        const road = Array.isArray(p.roadNumbers) && p.roadNumbers.length ? p.roadNumbers.join('/') : ''
+        const roadNumbers = Array.isArray(p.roadNumbers) ? p.roadNumbers : []
+        const road = roadNumbers.length ? roadNumbers.join('/') : ''
         const span = [p.from, p.to].filter(Boolean).join(' – ')
         const title = events[0] || (category === 'closed' ? 'Straße gesperrt' : category === 'ice' ? 'Eis / Glätte' : 'Gefahrenstelle')
         const detail = [road, span].filter(Boolean).join(' · ')
+        if (isMotorwayIncident({ roadNumbers, title, detail, from: p.from ?? '', to: p.to ?? '' })) continue
         out.push({
             id: String(p.id ?? `${coords[0][0].toFixed(4)},${coords[0][1].toFixed(4)}`),
             category,
