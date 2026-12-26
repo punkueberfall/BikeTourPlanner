@@ -6,6 +6,7 @@ import { buildProfile, findClimbs, rideTimes } from '../src/lib/profile'
 import RouteHero from '../src/ui/RouteHero'
 import SyncStatus from '../src/ui/SyncStatus'
 import Tours from '../src/ui/Tours'
+import { ExportButtons } from '../src/ui/bits'
 import { PointList } from '../src/ui/planner/Controls'
 import { route, tour } from './helpers'
 
@@ -60,7 +61,14 @@ describe('UI component flows', () => {
 
         act(() => {
             root.render(
-                <Tours tours={[t2, t1]} onChange={onChange} onDelete={vi.fn()} onOpen={vi.fn()} notify={vi.fn()} />,
+                <Tours
+                    tours={[t2, t1]}
+                    onChange={onChange}
+                    onImport={vi.fn()}
+                    onDelete={vi.fn()}
+                    onOpen={vi.fn()}
+                    notify={vi.fn()}
+                />,
             )
         })
         expect(host.querySelectorAll('.tour')).toHaveLength(2)
@@ -90,7 +98,37 @@ describe('UI component flows', () => {
                 new Event('submit', { bubbles: true, cancelable: true }),
             )
         })
-        expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ id: 't1', name: 'Gollersattel Classic' })])
+        const [id, change] = onChange.mock.calls[0]
+        expect(id).toBe('t1')
+        // the change applies to the stored tour, so a ride from another tab stays
+        expect(change({ ...t1, rides: ['2026-12-01'] })).toMatchObject({
+            name: 'Gollersattel Classic',
+            rides: ['2026-12-01'],
+        })
+    })
+
+    it('exports without submitting the form around it', () => {
+        const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault())
+        vi.stubGlobal('open', vi.fn())
+        URL.createObjectURL = vi.fn(() => 'blob:x')
+        URL.revokeObjectURL = vi.fn()
+        // the click on the download link would navigate, which jsdom cannot do
+        const follow = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+        act(() => {
+            root.render(
+                <form onSubmit={onSubmit}>
+                    <ExportButtons name="Test" route={route()} notify={vi.fn()} />
+                </form>,
+            )
+        })
+        const buttons = host.querySelectorAll('button')
+        expect(buttons.length).toBeGreaterThanOrEqual(3)
+        act(() => {
+            for (const b of buttons) b.click()
+        })
+        expect(follow).toHaveBeenCalled()
+        expect(onSubmit).not.toHaveBeenCalled()
+        follow.mockRestore()
     })
 
     it('shows active Cloudflare Access user in SyncStatus popover', () => {

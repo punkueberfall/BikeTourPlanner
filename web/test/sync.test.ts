@@ -1,11 +1,12 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 // @ts-expect-error plain ESM server module in nas/
 import { createSyncServer, mergePayloads, validatePayload } from '../../nas/sync.mjs'
+import { editTour } from '../src/lib/store'
 import { mergeSync, parseSyncPayload, syncWithServer, type SyncPayload } from '../src/lib/sync'
 import { route, tour } from './helpers'
 
@@ -103,7 +104,116 @@ describe('mergeSync (client deterministic merge)', () => {
     })
 })
 
+describe('removed rides', () => {
+    const at = (hour: number) => `2026-12-20T${hour}:00:00.000Z`
+    const payload = (t: ReturnType<typeof tour>): SyncPayload => ({ version: 1, tours: [t], deleted: {} })
+    const both = (a: ReturnType<typeof tour>, b: ReturnType<typeof tour>) => {
+        const results = [
+            mergeSync(payload(a), payload(b)),
+            mergeSync(payload(b), payload(a)),
+            mergePayloads(payload(a), payload(b)) as SyncPayload,
+            mergePayloads(payload(b), payload(a)) as SyncPayload,
+        ].map(m => m.tours[0].rides)
+        for (const r of results) expect(r).toEqual(results[0])
+        return results[0]
+    }
+    const base = tour({ rides: ['2026-12-01', '2026-12-05'] })
+    const removed = editTour(base, { ...base, rides: ['2026-12-05'] }, at(10))
+
+    it('stay removed, on every side and in every order', () => {
+        expect(removed.rideChanges).toEqual({ '2026-12-01': at(10) })
+        expect(both(base, removed)).toEqual(['2026-12-05'])
+        expect(validatePayload(payload(removed))).toBeTruthy()
+        expect(parseSyncPayload(payload(removed))).toBeTruthy()
+    })
+    it('do not take along a ride added elsewhere, even by a newer version', () => {
+        const added = editTour(base, { ...base, rides: [...base.rides, '2026-12-19'] }, at(12))
+        expect(both(removed, added)).toEqual(['2026-12-05', '2026-12-19'])
+    })
+    it('come back when they are added again', () => {
+        const again = editTour(removed, { ...removed, rides: base.rides }, at(11))
+        expect(both(removed, again)).toEqual(base.rides)
+    })
+    it('keeps two rides on one day', () => {
+        const twice = editTour(base, { ...base, rides: ['2026-12-01', '2026-12-01', '2026-12-05'] }, at(10))
+        expect(both(base, twice)).toEqual(twice.rides)
+    })
+    it('rejects broken change records', () => {
+        const bad = payload(tour({ rideChanges: { x: 'y' } }))
+        expect([parseSyncPayload(bad), validatePayload(bad)]).toEqual([null, null])
+    })
+})
+
 describe('nas/sync.mjs HTTP sidecar', () => {
+    const listen = async (options: object) => {
+        const dir = mkdtempSync(join(tmpdir(), 'biketour-'))
+        const server = createSyncServer({ dataDir: dir, token: '', cfTeamDomain: '', cfAud: '', ...options })
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+        const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/tours`
+        const close = () => {
+            server.close()
+            rmSync(dir, { recursive: true, force: true })
+        }
+        return { dir, url, close }
+    }
+
+    it('refuses the tours of another account and stores nothing', async () => {
+        const { url, close } = await listen({})
+        const realFetch = fetch
+        const as = (email: string) =>
+            vi.stubGlobal('fetch', (path: string, init: RequestInit) =>
+                realFetch(url.replace('/api/tours', path), {
+                    ...init,
+                    headers: { ...init.headers, 'Cf-Access-Authenticated-User-Email': email },
+                }),
+            )
+        try {
+            const annas: SyncPayload = { version: 1, tours: [tour({ id: 'anna' })], deleted: {} }
+            as('anna@example.com')
+            expect(await syncWithServer(annas)).toMatchObject({ status: 'ok', user: 'anna@example.com' })
+            expect(await syncWithServer(annas, '', 'anna@example.com')).toMatchObject({ status: 'ok' })
+            as('ben@example.com')
+            expect(await syncWithServer(annas, '', 'anna@example.com')).toEqual({
+                status: 'other-user',
+                user: 'ben@example.com',
+            })
+            const bens = await syncWithServer({ version: 1, tours: [], deleted: {} }, '', 'ben@example.com')
+            expect(bens).toMatchObject({ status: 'ok', payload: { tours: [] } })
+        } finally {
+            close()
+        }
+    })
+
+    it('leaves an unreadable store alone', async () => {
+        const { dir, url, close } = await listen({})
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const file = join(dir, 'tours.json')
+        const body = JSON.stringify({ version: 1, tours: [tour({ id: 'phone' })], deleted: {} })
+        const sync = () => fetch(`${url}/sync`, { method: 'POST', body })
+        try {
+            for (const broken of ['{"version":1,"tours":[{"id', '{"version":2}']) {
+                writeFileSync(file, broken)
+                expect([(await fetch(url)).status, (await sync()).status]).toEqual([500, 500])
+                expect(readFileSync(file, 'utf8')).toBe(broken)
+                expect(readdirSync(dir)).toEqual(['tours.json'])
+            }
+            // works again without a restart once the file is repaired
+            writeFileSync(file, JSON.stringify({ version: 1, tours: [tour({ id: 'nas' })], deleted: {} }))
+            const merged = (await (await sync()).json()) as SyncPayload
+            expect(merged.tours.map(t => t.id).sort()).toEqual(['nas', 'phone'])
+        } finally {
+            log.mockRestore()
+            close()
+        }
+    })
+
+    it('does not start with half of the Cloudflare Access settings', () => {
+        expect(() => createSyncServer({ cfTeamDomain: 'team.cloudflareaccess.com', cfAud: '' })).toThrow(
+            /CF_ACCESS_AUD/,
+        )
+        expect(() => createSyncServer({ cfTeamDomain: '', cfAud: 'aud' })).toThrow(/CF_ACCESS_TEAM_DOMAIN/)
+    })
+
     it('authenticates, merges two devices, rotates backups, and preserves tombstones', async () => {
         const dir = mkdtempSync(join(tmpdir(), 'biketour-sync-'))
         const server = createSyncServer({ dataDir: dir, token: 'secret-token' })

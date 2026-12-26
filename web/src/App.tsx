@@ -5,22 +5,24 @@ import { km } from './lib/format'
 import { rideType } from './lib/rideTypes'
 import { onTilesDownloaded, serverReady, type Route } from './lib/routing'
 import {
-    deleteTour,
+    changeTours,
+    editTour,
     loadDeletedTours,
     loadRiderUpdatedAt,
     loadSettings,
     loadSyncToken,
+    loadSyncUser,
     loadTours,
     newId,
-    putTours,
     saveDeletedTours,
     saveRiderUpdatedAt,
     saveSettings,
     saveSyncToken,
+    saveSyncUser,
     type Settings,
     type Tour,
 } from './lib/store'
-import { mergeSync, syncWithServer, type SyncPayload } from './lib/sync'
+import { addTours, mergeSync, syncWithServer, type AddedCount, type SyncPayload } from './lib/sync'
 import type { Notify } from './ui/bits'
 import Planner from './ui/Planner'
 import RouteDetail from './ui/RouteDetail'
@@ -163,70 +165,90 @@ export default function App() {
         [],
     )
 
-    const runSync = useCallback(async (overrideToken?: string) => {
-        if (syncing.current) return
-        if (!navigator.onLine) {
-            setSyncStatus(s =>
-                s.mode === 'unknown' || s.mode === 'unavailable'
-                    ? s
-                    : { ...s, mode: 'offline', message: 'Offline — Änderungen warten.' },
-            )
-            return
-        }
-        syncing.current = true
-        setSyncStatus(s => (s.mode === 'unavailable' ? s : { ...s, mode: 'syncing' }))
-        try {
-            const localTours = await loadTours()
-            const localDeleted = loadDeletedTours()
-            const riderUpdatedAt = loadRiderUpdatedAt()
-            const cur = settingsRef.current
-            const payload: SyncPayload = {
-                version: 1,
-                tours: localTours,
-                deleted: localDeleted,
-                ...(riderUpdatedAt ? { rider: { ftp: cur.ftp, weight: cur.weight, updatedAt: riderUpdatedAt } } : {}),
-            }
-            const res = await syncWithServer(payload, overrideToken ?? syncTokenRef.current)
-            if (res.status === 'unavailable') {
-                setSyncStatus({ mode: 'unavailable', message: '', lastSync: null })
+    const runSync = useCallback(
+        async (overrideToken?: string): Promise<void> => {
+            if (syncing.current) return
+            if (!navigator.onLine) {
+                setSyncStatus(s =>
+                    s.mode === 'unknown' || s.mode === 'unavailable'
+                        ? s
+                        : { ...s, mode: 'offline', message: 'Offline — Änderungen warten.' },
+                )
                 return
             }
-            if (res.status === 'unauthorized') {
-                setSyncStatus(s => ({ ...s, mode: 'unauthorized', message: res.message }))
-                return
+            syncing.current = true
+            let again = false
+            setSyncStatus(s => (s.mode === 'unavailable' ? s : { ...s, mode: 'syncing' }))
+            try {
+                const owner = loadSyncUser()
+                const localTours = await loadTours()
+                const localDeleted = loadDeletedTours()
+                const riderUpdatedAt = loadRiderUpdatedAt()
+                const cur = settingsRef.current
+                const payload: SyncPayload = {
+                    version: 1,
+                    tours: localTours,
+                    deleted: localDeleted,
+                    ...(riderUpdatedAt
+                        ? { rider: { ftp: cur.ftp, weight: cur.weight, updatedAt: riderUpdatedAt } }
+                        : {}),
+                }
+                const res = await syncWithServer(payload, overrideToken ?? syncTokenRef.current, owner)
+                // another tab may have noticed the change of account first
+                if (res.status === 'other-user' || loadSyncUser() !== owner) {
+                    if (res.status === 'other-user') {
+                        saveSyncUser(res.user)
+                        notify(`Angemeldet als ${res.user}. Die Touren des anderen Kontos bleiben getrennt.`)
+                    }
+                    // FTP and weight in the settings are those of the previous account
+                    saveRiderUpdatedAt('')
+                    setTours(await loadTours())
+                    again = loadSyncUser() !== owner
+                    return
+                }
+                if (res.status === 'unavailable') {
+                    setSyncStatus({ mode: 'unavailable', message: '', lastSync: null })
+                    return
+                }
+                if (res.status === 'unauthorized') {
+                    setSyncStatus(s => ({ ...s, mode: 'unauthorized', message: res.message }))
+                    return
+                }
+                if (res.status === 'auth-expired') {
+                    setSyncStatus(s => ({ ...s, mode: 'error', message: res.message }))
+                    return
+                }
+                if (res.status === 'error') {
+                    setSyncStatus(s => ({ ...s, mode: res.offline ? 'offline' : 'error', message: res.message }))
+                    return
+                }
+                if (res.user && !owner) saveSyncUser(res.user)
+                // Re-merge against latest local IDB in case user edited mid-flight
+                setTours(
+                    await changeTours(stored => {
+                        const merged = mergeSync(
+                            { version: 1, tours: stored, deleted: loadDeletedTours() },
+                            res.payload,
+                        )
+                        saveDeletedTours(merged.deleted)
+                        return merged.tours
+                    }),
+                )
+                const { rider } = res.payload
+                if (rider && rider.updatedAt > loadRiderUpdatedAt()) {
+                    const next = { ...settingsRef.current, ftp: rider.ftp, weight: rider.weight }
+                    setSettings(next)
+                    saveSettings(next)
+                    saveRiderUpdatedAt(rider.updatedAt)
+                }
+                setSyncStatus({ mode: 'ok', message: '', lastSync: timeNow(), user: res.user })
+            } finally {
+                syncing.current = false
+                if (again) runSync(overrideToken)
             }
-            if (res.status === 'auth-expired') {
-                setSyncStatus(s => ({ ...s, mode: 'error', message: res.message }))
-                return
-            }
-            if (res.status === 'error') {
-                setSyncStatus(s => ({ ...s, mode: res.offline ? 'offline' : 'error', message: res.message }))
-                return
-            }
-            // Re-merge against latest local IDB in case user edited mid-flight
-            const freshLocal = await loadTours()
-            const freshDeleted = loadDeletedTours()
-            const merged = mergeSync(
-                { version: 1, tours: freshLocal, deleted: freshDeleted, rider: payload.rider },
-                res.payload,
-            )
-            const keepIds = new Set(merged.tours.map(t => t.id))
-            const toDelete = freshLocal.filter(t => !keepIds.has(t.id))
-            if (merged.tours.length) await putTours(merged.tours)
-            for (const d of toDelete) await deleteTour(d.id)
-            saveDeletedTours(merged.deleted)
-            setTours(await loadTours())
-            if (merged.rider && merged.rider.updatedAt > loadRiderUpdatedAt()) {
-                const next = { ...settingsRef.current, ftp: merged.rider.ftp, weight: merged.rider.weight }
-                setSettings(next)
-                saveSettings(next)
-                saveRiderUpdatedAt(merged.rider.updatedAt)
-            }
-            setSyncStatus({ mode: 'ok', message: '', lastSync: timeNow(), user: res.user })
-        } finally {
-            syncing.current = false
-        }
-    }, [])
+        },
+        [notify],
+    )
 
     const scheduleSync = useCallback(() => {
         window.clearTimeout(syncTimer.current)
@@ -290,57 +312,66 @@ export default function App() {
     }
 
     /** Writes first and shows the change only once it is stored. */
-    const store = async (changed: Tour[]): Promise<boolean> => {
+    const change = async (
+        work: (stored: Tour[]) => Tour[],
+        failed = 'Speichern hat nicht geklappt. Der Speicher des Browsers ist voll oder gesperrt.',
+    ): Promise<boolean> => {
         try {
-            const now = new Date().toISOString()
-            const stamped = changed.map(t => ({ ...t, updatedAt: now }))
-            await putTours(stamped)
-            const deleted = loadDeletedTours()
-            let touchedDeleted = false
-            for (const t of stamped) {
-                if (deleted[t.id]) {
-                    delete deleted[t.id]
-                    touchedDeleted = true
-                }
-            }
-            if (touchedDeleted) saveDeletedTours(deleted)
-            setTours(await loadTours())
+            setTours(await changeTours(work))
             // ask the browser not to evict the tours when storage runs low
             navigator.storage?.persist?.()
             scheduleSync()
             return true
         } catch {
-            notify('Speichern hat nicht geklappt. Der Speicher des Browsers ist voll oder gesperrt.')
+            notify(failed)
             return false
         }
     }
 
-    const remove = async (tour: Tour) => {
-        try {
-            await deleteTour(tour.id)
+    const edit = async (id: string, patch: (tour: Tour) => Tour): Promise<boolean> => {
+        let found = false
+        const stored = await change(all =>
+            all.map(t => {
+                if (t.id !== id) return t
+                found = true
+                return editTour(t, patch(t))
+            }),
+        )
+        if (stored && !found) notify('Diese Tour gibt es nicht mehr.')
+        return stored && found
+    }
+
+    const add = async (incoming: Tour[]): Promise<AddedCount | null> => {
+        let count: AddedCount | null = null
+        const stored = await change(all => {
             const deleted = loadDeletedTours()
-            deleted[tour.id] = new Date().toISOString()
+            const result = addTours(all, incoming, deleted, new Date().toISOString())
             saveDeletedTours(deleted)
-            setTours(await loadTours())
-            scheduleSync()
-            notify(`„${tour.name}“ gelöscht.`, { label: 'Rückgängig', run: () => store([tour]) })
-        } catch {
-            notify('Löschen hat nicht geklappt.')
-        }
+            count = result.count
+            return result.tours
+        })
+        return stored ? count : null
+    }
+
+    const remove = async ({ id, name }: Tour) => {
+        let removed: Tour[] = []
+        const stored = await change(all => {
+            removed = all.filter(t => t.id === id)
+            saveDeletedTours({ ...loadDeletedTours(), [id]: new Date().toISOString() })
+            return all.filter(t => t.id !== id)
+        }, 'Löschen hat nicht geklappt.')
+        if (stored) notify(`„${name}“ gelöscht.`, { label: 'Rückgängig', run: () => add(removed) })
     }
 
     const savePlan = async () => {
         const { route, tourId, name, typeId, strokes, fidelity, ways } = planner.state
         if (!route) return
-        const existing = tours?.find(t => t.id === tourId)
-        // a ridden tour is history: a changed route becomes a new tour, so the statistics stay true
-        const replace = existing && (!existing.rides.length || sameRoute(existing.route, route))
         const now = new Date().toISOString()
         const tour: Tour = {
-            id: replace ? existing.id : newId(),
-            createdAt: replace ? existing.createdAt : now,
+            id: newId(),
+            createdAt: now,
             updatedAt: now,
-            rides: replace ? existing.rides : [],
+            rides: [],
             name: name.trim() || `${rideType(typeId).name} ${km(route.distance)}`,
             typeId,
             strokes,
@@ -348,12 +379,19 @@ export default function App() {
             ways,
             route,
         }
-        if (!(await store([tour]))) return
+        let ridden = false
+        const stored = await change(all => {
+            const existing = all.find(t => t.id === tourId)
+            // a ridden tour is history: a changed route becomes a new tour, so the statistics stay true
+            ridden = !!existing?.rides.length && !sameRoute(existing.route, route)
+            if (!existing || ridden) return [...all, tour]
+            const { id, createdAt, rides, rideChanges } = existing
+            Object.assign(tour, { id, createdAt, rides }, rideChanges && { rideChanges })
+            return all.map(t => (t === existing ? tour : t))
+        })
+        if (!stored) return
         planner.saved(tour)
-        const text =
-            existing && !replace
-                ? 'Als neue Tour gespeichert, die alte ist schon gefahren.'
-                : `„${tour.name}“ gespeichert.`
+        const text = ridden ? 'Als neue Tour gespeichert, die alte ist schon gefahren.' : `„${tour.name}“ gespeichert.`
         notify(text, { label: 'Ansehen', run: () => (location.hash = `#/tour/${tour.id}`) })
     }
 
@@ -404,7 +442,9 @@ export default function App() {
 
     let page = null
     if (hash === '#/touren')
-        page = tours && <Tours tours={tours} onChange={store} onDelete={remove} onOpen={open} notify={notify} />
+        page = tours && (
+            <Tours tours={tours} onChange={edit} onImport={add} onDelete={remove} onOpen={open} notify={notify} />
+        )
     else if (hash === '#/statistik')
         page = tours && (
             <Suspense>
@@ -429,7 +469,7 @@ export default function App() {
                     notify('Tour im Planer umgekehrt — Strecke wird neu berechnet.')
                 }}
                 onPlaceNames={placeNames => {
-                    store([{ ...tour, route: { ...tour.route, placeNames } }])
+                    edit(tour.id, t => ({ ...t, route: { ...t.route, placeNames } }))
                 }}
                 notify={notify}
             />

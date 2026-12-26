@@ -606,7 +606,7 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                                 value={state.name}
                                 onChange={e => planner.setName(e.target.value)}
                             />
-                            <button className="button primary" disabled={state.routing}>
+                            <button className="button primary" disabled={state.routing || !!state.error}>
                                 {isSaved ? <Check size={18} /> : <Save size={18} />}{' '}
                                 {isSaved ? 'Gespeichert' : 'Speichern'}
                             </button>

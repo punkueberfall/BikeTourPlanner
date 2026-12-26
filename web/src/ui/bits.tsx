@@ -38,11 +38,12 @@ export function ExportButtons({ name, route, notify }: { name: string; route: Ro
     )
     return (
         <div className="buttons">
-            <button className="button" onClick={download}>
+            <button type="button" className="button" onClick={download}>
                 <Download size={18} /> GPX
             </button>
             {canShare && (
                 <button
+                    type="button"
                     className="button"
                     onClick={() =>
                         navigator.share({ title: name, files: [file()] }).catch(e => {
@@ -57,6 +58,7 @@ export function ExportButtons({ name, route, notify }: { name: string; route: Ro
             {TARGETS.map(t => (
                 <button
                     key={t.name}
+                    type="button"
                     className="button"
                     onClick={() => {
                         // open first: the click only allows one popup, and the download needs none

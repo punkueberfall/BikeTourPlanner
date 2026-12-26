@@ -55,6 +55,7 @@ function isTour(t) {
         return false
     if (t.ways !== undefined && (typeof t.ways !== 'string' || !WAYS_SET.has(t.ways))) return false
     if (!Array.isArray(t.rides) || t.rides.length > 2000 || !t.rides.every(isDate)) return false
+    if (t.rideChanges !== undefined && (!isRecord(t.rideChanges) || !cleanStringRecord(t.rideChanges, isDate, 4000))) return false
     if (
         !Array.isArray(t.strokes) ||
         t.strokes.length > 2000 ||
@@ -105,6 +106,18 @@ export function validatePayload(raw) {
 
 const tourTimestamp = t => t.updatedAt ?? t.createdAt
 
+/** For each day the side that changed it last decides; without a recorded change a ride on either side counts. */
+function mergeRides(a, b) {
+    const rideChanges = { ...a.rideChanges }
+    for (const [day, at] of Object.entries(b.rideChanges ?? {})) if (!(rideChanges[day] >= at)) rideChanges[day] = at
+    const rides = [...new Set([...a.rides, ...b.rides])].sort().flatMap(day => {
+        const [aAt, bAt] = [a.rideChanges?.[day] ?? '', b.rideChanges?.[day] ?? '']
+        const [inA, inB] = [a.rides.filter(d => d === day), b.rides.filter(d => d === day)]
+        return aAt > bAt || (aAt === bAt && inA.length >= inB.length) ? inA : inB
+    })
+    return { rides, ...(Object.keys(rideChanges).length ? { rideChanges } : {}) }
+}
+
 export function mergePayloads(server, client, nowMs = Date.now()) {
     const serverTours = new Map(server.tours.map(t => [t.id, t]))
     const clientTours = new Map(client.tours.map(t => [t.id, t]))
@@ -136,18 +149,18 @@ export function mergePayloads(server, client, nowMs = Date.now()) {
         if (s && c) {
             const winner = cAt > sAt ? c : s
             const loser = winner === c ? s : c
-            const rides = [...new Set([...loser.rides, ...winner.rides])].sort()
+            const merged = mergeRides(loser, winner)
             let placeNames
             if (loser.route.placeNames || winner.route.placeNames) {
                 placeNames = Object.create(null)
                 for (const [k, v] of Object.entries(loser.route.placeNames ?? {})) if (isSafeKey(k)) placeNames[k] = v
                 for (const [k, v] of Object.entries(winner.route.placeNames ?? {})) if (isSafeKey(k)) placeNames[k] = v
             }
-            const updatedAt = winner.updatedAt ?? (rides.length > winner.rides.length ? new Date(nowMs).toISOString() : winner.createdAt)
+            const updatedAt = winner.updatedAt ?? (merged.rides.length > winner.rides.length ? new Date(nowMs).toISOString() : winner.createdAt)
             tours.push({
                 ...winner,
                 updatedAt,
-                rides,
+                ...merged,
                 route: placeNames ? { ...winner.route, placeNames } : winner.route,
             })
         } else {
@@ -205,6 +218,8 @@ export function createCfAccessVerifier({ teamDomain = '', aud = '', fetchImpl = 
     const cleanDomain = teamDomain.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '')
     const expectedAud = aud.trim()
     const enabled = Boolean(cleanDomain && expectedAud)
+    // with only one of them the check would be off although somebody meant to switch it on
+    if (!enabled && (cleanDomain || expectedAud)) throw new Error('Set both CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD, or neither.')
     let jwksCache = { at: 0, keys: [] }
 
     const loadKeys = async (force = false) => {
@@ -311,12 +326,18 @@ export function createSyncServer({
     const load = async file => {
         const entry = getStore(file)
         if (entry.cached) return entry
+        let stored = { version: 1, tours: [], deleted: Object.create(null) }
         try {
-            const raw = JSON.parse(await readFile(file, 'utf8'))
-            entry.cached = validatePayload(raw) ?? { version: 1, tours: [], deleted: Object.create(null) }
-        } catch {
-            entry.cached = { version: 1, tours: [], deleted: Object.create(null) }
+            stored = validatePayload(JSON.parse(await readFile(file, 'utf8')))
+            if (!stored) throw new Error('unexpected content')
+        } catch (e) {
+            // only a missing file is an empty store; anything else would be overwritten by the next sync
+            if (e?.code !== 'ENOENT') {
+                console.error(`[sync] ${file} is not readable (${e?.message}). Nothing is changed; restore it from ${file}.1`)
+                throw e
+            }
         }
+        entry.cached = stored
         entry.etag = computeEtag(JSON.stringify(entry.cached))
         return entry
     }
@@ -446,11 +467,17 @@ export function createSyncServer({
                     if (!parsed) return respond(res, 400, JSON.stringify({ error: 'Invalid sync payload' }))
                     const file = userStoreFile(dataDir, user.email, primaryUser)
                     const userHeader = user.email ? { 'X-Sync-User': user.email } : {}
+                    // the browser says whose tours it sends; after a change of account they must not end up here
+                    const expected = req.headers['x-sync-expect']
+                    if (expected && user.email && expected !== user.email)
+                        return respond(res, 409, JSON.stringify({ error: 'Different user' }), userHeader)
                     const entry = getStore(file)
                     await enqueue(entry, async () => {
                         const loaded = await load(file)
                         const before = JSON.stringify(loaded.cached)
                         const merged = mergePayloads(loaded.cached, parsed)
+                        // two valid sides can exceed a limit together, and such a file could not be read again
+                        if (!validatePayload(merged)) throw Object.assign(new Error('Store too large'), { status: 413 })
                         const after = JSON.stringify(merged)
                         const saved = after !== before ? await persist(file, merged) : { body: after, etag: loaded.etag }
                         respond(res, 200, saved.body, { ETag: saved.etag, ...userHeader })
