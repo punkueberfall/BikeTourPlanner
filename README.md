@@ -9,7 +9,7 @@
 
 **Free, privacy-first, open-source self-hosted bike route planner** — draw a rough line and get a real cycling route, or set distance and climbing limits to discover routes in every direction, complete with an interactive elevation panorama, FTP-based climb times, tour history, yearly statistics, and an installable offline-ready PWA (German UI).
 
-> **Routing Engine:** `main` runs **BRouter 1.7.11** with worldwide 5×5° `.rd5` tiles (zero graph import, direct Portainer Git build). The earlier **GraphHopper 11** version (single-region Steiermark with street names in the point list) is preserved on the [`graphhopper` branch](https://github.com/punkueberfall/BikeTourPlanner/tree/graphhopper) and can still run side by side on separate ports.
+> **Routing Engine:** `main` runs **BRouter 1.7.11** with worldwide 5×5° `.rd5` tiles (zero graph import, direct Portainer Git build). The earlier **GraphHopper 11** version (single-region Steiermark with street names in the point list) is archived at the [`archive/graphhopper-v1.0` tag](https://github.com/punkueberfall/BikeTourPlanner/tree/archive/graphhopper-v1.0).
 
 > **English summary below** · [Zur deutschen Anleitung springen](#-deutsch--funktionen--self-hosting) · [Roadmap & History](docs/ROADMAP.md) · [Architecture Review](docs/architecture-review-and-roadmap.md) · [Wiki](https://github.com/punkueberfall/BikeTourPlanner/wiki)
 
@@ -112,7 +112,7 @@ docker compose -f nas/docker-compose.yml up -d --build
 
 ## 🇩🇪 Deutsch — Funktionen & Self-Hosting
 
-Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbst-Hosten** — auf `main` mit lokalem **BRouter 1.7.11** für beliebige Regionen weltweit ohne Karten-Import, Freihand-Skizzenrouting, automatischer Routensuche nach Distanz & Höhenmetern, interaktivem Höhenpanorama, FTP-Fahrzeitmodell und installierbarer PWA. *(Die frühere GraphHopper-11-Version liegt unverändert auf dem [`graphhopper`-Branch](https://github.com/punkueberfall/BikeTourPlanner/tree/graphhopper).)*
+Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbst-Hosten** — auf `main` mit lokalem **BRouter 1.7.11** für beliebige Regionen weltweit ohne Karten-Import, Freihand-Skizzenrouting, automatischer Routensuche nach Distanz & Höhenmetern, interaktivem Höhenpanorama, FTP-Fahrzeitmodell und installierbarer PWA. *(Die frühere GraphHopper-11-Version ist unverändert im Tag [`archive/graphhopper-v1.0`](https://github.com/punkueberfall/BikeTourPlanner/tree/archive/graphhopper-v1.0) archiviert.)*
 
 > **Self-Host First:** Routing läuft komplett auf deinem PC oder NAS (Portainer/Docker Compose), gespeicherte Touren liegen lokal in der Browser-IndexedDB (inkl. JSON-Backup). Ohne Routing-Server funktionieren gespeicherte Touren, Höhenprofile, Statistik und GPX-Export weiterhin offline.
 
