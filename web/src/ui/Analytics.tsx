@@ -187,11 +187,12 @@ function YearClimb({ rides, year, metric, children }: { rides: Ride[]; year: num
     const [hover, setHover] = useState<number | null>(null)
     const height = width < 700 ? 240 : 320
     const today = localDate(new Date())
-    const now = runningTotal(rides, year, metric, today)
-    const before = runningTotal(rides, year - 1, metric, today)
-    const hadBefore = before[before.length - 1] > 0
-    const max = Math.max(now[now.length - 1], before[before.length - 1], 1)
-    const step = axisStep(max)
+    const { now, before, hadBefore, max, step } = useMemo(() => {
+        const cur = runningTotal(rides, year, metric, today)
+        const prev = runningTotal(rides, year - 1, metric, today)
+        const peak = Math.max(cur[cur.length - 1], prev[prev.length - 1], 1)
+        return { now: cur, before: prev, hadBefore: prev[prev.length - 1] > 0, max: peak, step: axisStep(peak) }
+    }, [rides, year, metric, today])
     const pad = width < 700 ? 16 : Math.max(28, (width - 1200) / 2)
     const x = (d: number) => pad + (d / 365) * (width - 2 * pad)
     const y = (v: number) => height - 34 - (v / max) * (height - 90)

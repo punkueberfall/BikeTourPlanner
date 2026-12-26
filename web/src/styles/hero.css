@@ -1,0 +1,264 @@
+/* panorama */
+.hero,
+.detail-head,
+.year {
+    background: var(--sky);
+    --ridge-1: color-mix(in oklab, var(--sky) 86%, var(--deep));
+    --ridge-2: color-mix(in oklab, var(--sky) 62%, var(--deep));
+}
+.hero {
+    position: relative;
+    overflow: hidden;
+}
+.hero svg[role='slider'],
+.year svg[role='slider'] {
+    touch-action: pan-y;
+    cursor: ew-resize;
+}
+.hero-road {
+    fill: none;
+    stroke: var(--road);
+    stroke-width: 4;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+.hero-climb {
+    fill: none;
+    stroke: var(--road);
+    stroke-width: 8;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+.hero-badge circle {
+    fill: light-dark(#0b2a33, #fff);
+}
+.hero-badge text {
+    text-anchor: middle;
+    font-size: 14px;
+    font-weight: 600;
+    fill: light-dark(#fff, #0b2a33);
+}
+.hero-badge text.hero-climb-name {
+    font-size: 13px;
+    font-weight: 600;
+    fill: var(--ink);
+    paint-order: stroke;
+    stroke: var(--sky);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+}
+.hero-warning {
+    pointer-events: none;
+}
+.hero-warning-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.hero-warning-hit {
+    pointer-events: auto;
+    position: absolute;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    translate: -50% -50%;
+}
+.hero-warning-hit:focus-visible {
+    outline: 3px solid var(--road);
+    outline-offset: 1px;
+}
+.hero-warning-stem {
+    stroke: #ff7b5c;
+    stroke-width: 1.75;
+    stroke-dasharray: 2 2;
+}
+.hero-warning-warn .hero-warning-stem {
+    stroke: #f5b82e;
+}
+.hero-warning-dot {
+    fill: #ff5a36;
+    stroke: var(--deep);
+    stroke-width: 2;
+}
+.hero-warning-warn .hero-warning-dot {
+    fill: #f5b82e;
+}
+.hero-warning-pin {
+    fill: #e04626;
+    stroke: #fff;
+    stroke-width: 1.75;
+    transition: transform 0.14s ease;
+}
+.hero-warning-warn .hero-warning-pin {
+    fill: #f5b82e;
+    stroke: #0b2a33;
+}
+.hero-warning-halo {
+    fill: #ff5a3638;
+    stroke: #ff8c70;
+    stroke-width: 1.5;
+}
+.hero-warning-warn .hero-warning-halo {
+    fill: #f5b82e38;
+    stroke: #ffd84d;
+}
+.hero-warning-glyph {
+    text-anchor: middle;
+    font-size: 13px;
+    font-weight: 800;
+    fill: #fff;
+    pointer-events: none;
+}
+.hero-warning-warn .hero-warning-glyph {
+    fill: #0b2a33;
+}
+.hero-small .hero-warning-glyph {
+    font-size: 11px;
+}
+.hero-warning:focus-visible .hero-warning-pin {
+    stroke: var(--road);
+    stroke-width: 3;
+}
+.hero-readout-alert {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 600;
+}
+.hero-readout-alert.sev-warn {
+    color: #ffd84d;
+}
+.hero-readout-alert.sev-danger {
+    color: #ffa48c;
+}
+.hero-warning-tip {
+    position: absolute;
+    z-index: 4;
+    translate: -50% 0;
+    width: min(300px, calc(100% - 24px));
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: start;
+    padding: 9px 11px;
+    border: 1px solid #ff7b5c88;
+    border-left: 4px solid #ff5a36;
+    border-radius: 10px;
+    background: color-mix(in oklab, var(--deep) 94%, #000);
+    color: var(--on-deep);
+    box-shadow: 0 8px 24px #0008;
+    font-size: 13.5px;
+    line-height: 1.35;
+}
+.hero-warning-tip.warning-warn {
+    border-color: #f5b82e88;
+    border-left-color: #f5b82e;
+}
+.hero-warning-tip > svg {
+    margin-top: 2px;
+    color: #ffa48c;
+    flex: none;
+}
+.hero-warning-tip.warning-warn > svg {
+    color: #ffd84d;
+}
+.hero-warning-tip-body {
+    display: grid;
+    gap: 2px;
+}
+.hero-warning-tip-body b {
+    font-weight: 600;
+}
+.hero-warning-tip-body span {
+    color: var(--on-deep-2);
+    font-size: 12.5px;
+}
+.hero-warning-tip-meta {
+    margin-top: 2px;
+    font-size: 12px !important;
+    opacity: 0.85;
+    font-variant-numeric: tabular-nums;
+}
+.hero-warning-tip-close {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--on-deep-2);
+}
+.hero-warning-tip-close:hover {
+    background: #ffffff22;
+    color: var(--on-deep);
+}
+.hero-label {
+    font-size: 14px;
+    fill: var(--on-deep);
+}
+.hero-peak,
+.year-name {
+    font-size: 15px;
+    font-weight: 600;
+    fill: var(--ink);
+}
+.year-name.covered {
+    fill: var(--on-deep);
+}
+.hero-peak {
+    text-anchor: middle;
+}
+.hero-line {
+    stroke: #fff;
+    stroke-opacity: 0.7;
+}
+.hero-rider {
+    fill: none;
+    stroke: light-dark(#0b2a33, #fff);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+}
+.hero-rider .helmet {
+    fill: var(--road);
+    stroke-width: 2;
+}
+.hero-bar {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    pointer-events: none;
+}
+.hero-play {
+    pointer-events: auto;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--deep);
+    color: var(--on-deep);
+}
+.hero-readout {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    max-width: none;
+    padding: 5px 14px;
+    border-radius: 8px;
+    background: var(--deep);
+    color: var(--on-deep);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}

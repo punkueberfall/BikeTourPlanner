@@ -1,0 +1,211 @@
+/* route detail */
+.detail-head .wrap {
+    padding-block: 16px 4px;
+    display: grid;
+    gap: 6px;
+}
+.detail-head a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    width: fit-content;
+    font-weight: 600;
+}
+.detail-head h1 {
+    overflow-wrap: anywhere;
+}
+.band,
+.deep {
+    background: var(--deep);
+    color: var(--on-deep);
+}
+.band .figures {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding-block: 22px 26px;
+}
+.band dt {
+    color: var(--on-deep-2);
+}
+.figures.large dd {
+    font-size: clamp(30px, 4.4vw, 50px);
+}
+.climbs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 24px 48px;
+    padding-block: 28px 48px;
+    align-items: start;
+}
+.deep p {
+    color: var(--on-deep-2);
+}
+.ground {
+    border-radius: 12px;
+    overflow: hidden;
+    background: light-dark(#1d5a55, #1f4d48);
+}
+.track {
+    width: 100%;
+}
+.track path {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.track-line {
+    stroke: #8fd0d6;
+    stroke-width: 4;
+}
+.track-climb {
+    stroke: var(--road);
+    stroke-width: 6;
+}
+.track-badge circle {
+    fill: #fff;
+}
+.track-badge text {
+    font-size: 14px;
+    font-weight: 600;
+    text-anchor: middle;
+    fill: #0b2a33;
+}
+.track-start {
+    fill: #e4472b;
+    stroke: #fff;
+    stroke-width: 2;
+}
+.track-rider {
+    fill: #fff;
+    stroke: #e4472b;
+    stroke-width: 3;
+}
+.power {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 16px;
+    align-items: center;
+    margin: 14px 0 4px;
+}
+.power-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin-top: 6px;
+}
+.deep .wind-toggle:not(.primary) {
+    background: #ffffff14;
+    border-color: #ffffff3d;
+    color: var(--on-deep);
+}
+.deep .wind-toggle:not(.primary):hover {
+    background: #ffffff26;
+}
+.wind-opt {
+    justify-content: flex-start;
+    text-align: left;
+    white-space: normal;
+    line-height: 1.25;
+    padding-block: 8px;
+}
+.wind-opt.active {
+    border-color: var(--ink);
+    background: color-mix(in oklab, var(--road) 26%, var(--card));
+    font-weight: 600;
+}
+.wind-card {
+    display: grid;
+    gap: 4px;
+    margin-top: 10px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: #ffffff14;
+    border: 1px solid #ffffff2b;
+    font-size: 14px;
+    line-height: 1.4;
+}
+.wind-card .dim {
+    color: var(--on-deep-2);
+}
+.wind-tip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    color: var(--road);
+    font-weight: 600;
+}
+.power > label:first-child {
+    font: 700 30px/1 var(--display);
+}
+.power input[type='range'] {
+    accent-color: var(--road);
+}
+.weight {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.weight input {
+    width: 84px;
+    background: #ffffff1a !important;
+    border-color: #ffffff55 !important;
+}
+.climb-list {
+    margin-top: 14px;
+}
+.climb-list button {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 100px;
+    gap: 4px 20px;
+    align-items: center;
+    padding: 12px 0;
+    border: 0;
+    border-top: 1px solid #ffffff33;
+    background: none;
+    text-align: left;
+}
+.climb-list button:hover {
+    background: #ffffff12;
+}
+.climb-list b {
+    display: block;
+    font-weight: 600;
+}
+.climb-list b + span {
+    color: var(--on-deep-2);
+}
+.where {
+    position: relative;
+    height: 14px;
+    border-radius: 3px;
+    background: #ffffff1f;
+}
+.where i {
+    position: absolute;
+    inset-block: 0;
+    min-width: 4px;
+    border-radius: 3px;
+    background: var(--road);
+}
+.num {
+    font: 700 30px/1 var(--display);
+    text-align: right;
+}
+.foot {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+    gap: 32px 48px;
+    padding-block: 36px 72px;
+}
+.foot > div {
+    display: grid;
+    gap: 14px;
+    align-content: start;
+}
+.foot .button {
+    width: fit-content;
+}

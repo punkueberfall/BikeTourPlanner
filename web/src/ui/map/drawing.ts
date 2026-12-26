@@ -1,0 +1,219 @@
+import type { Feature, FeatureCollection } from 'geojson'
+import type { GeoJSONSource, Map as MapLibre } from 'maplibre-gl'
+import type { Point2, Point3 } from '../../lib/routing'
+import type { Stroke } from '../../lib/sketch'
+
+/** a finger shakes more than a mouse */
+const TAP_PIXELS = { mouse: 6, touch: 14 }
+/** how close to a point counts as touching it */
+const GRAB_PIXELS = { mouse: 12, touch: 22 }
+
+export const collection = (features: Feature[]): FeatureCollection => ({ type: 'FeatureCollection', features })
+
+export const lineOf = (coordinates: number[][], properties = {}): Feature => ({
+    type: 'Feature',
+    properties,
+    geometry: { type: 'LineString', coordinates },
+})
+
+export function showStrokes(m: MapLibre | null, strokes: Stroke[]) {
+    const show = (id: string, features: Feature[]) =>
+        (m?.getSource(id) as GeoJSONSource | undefined)?.setData(collection(features))
+    const line = strokes.flat()
+    show('sketch', line.length > 1 ? [lineOf(line, { freehand: strokes.some(s => s.length > 1) })] : [])
+    show(
+        'taps',
+        strokes.flatMap((s, i) =>
+            s.length === 1
+                ? [{ type: 'Feature', properties: { number: `${i + 1}` }, geometry: { type: 'Point', coordinates: s[0] } }]
+                : [],
+        ),
+    )
+}
+
+export interface DrawingCallbacks {
+    mode: 'draw' | 'pick'
+    strokes: Stroke[]
+    route: Point3[] | null
+    onStroke: (stroke: Stroke) => void
+    onTap: (point: Point2) => void
+    onRemovePoint: (index: number) => void
+    onMovePoint: (index: number, to: Point2) => void
+    onSelect: (index: number) => void
+}
+
+/**
+ * Freehand drawing with mouse, pen or one finger. Right-click drag pans the map (no 3D rotate).
+ * Tapping a point or the end of a line removes it, dragging a point moves it.
+ * A second finger or holding Space pans the map instead.
+ */
+export function attachDrawing(
+    m: MapLibre,
+    drawing: { current: boolean },
+    latest: { current: DrawingCallbacks },
+): () => void {
+    const element = m.getCanvasContainer()
+    const pointers = new Set<number>()
+    let stroke: Stroke = []
+    let origin: { x: number; y: number } | null = null
+    let far = false
+    /** index of the stroke whose point or pin is under the pointer */
+    let grabbed = -1
+    /** right-mouse drag pan state */
+    let rightPan: { id: number; x: number; y: number } | null = null
+
+    const toPoint = (e: PointerEvent): Point2 => {
+        const box = element.getBoundingClientRect()
+        const { lng, lat } = m.unproject([e.clientX - box.left, e.clientY - box.top])
+        return [lng, lat]
+    }
+    const pointAt = (e: PointerEvent): number => {
+        if (!drawing.current) return -1
+        const box = element.getBoundingClientRect()
+        const reach = e.pointerType === 'touch' ? GRAB_PIXELS.touch : GRAB_PIXELS.mouse
+        const away = (p: ArrayLike<number>) => {
+            const at = m.project([p[0], p[1]])
+            return Math.hypot(at.x - (e.clientX - box.left), at.y - (e.clientY - box.top))
+        }
+        const { strokes, route } = latest.current
+        // a line counts when all of it is under the pointer: it looks like a point then
+        const distances = strokes.map(s => s.reduce((most, p) => Math.max(most, away(p)), 0))
+        if (route?.length && strokes.length) {
+            // the pins sit on the road, not where the user tapped
+            const end = strokes.length - 1
+            distances[0] = Math.min(distances[0], away(route[0]))
+            distances[end] = Math.min(distances[end], away(route[route.length - 1]))
+        }
+        const nearest = Math.min(...distances)
+        // the last one wins, so tapping the end of a loop opens it again
+        return nearest <= reach ? distances.lastIndexOf(nearest) : -1
+    }
+    const cancel = () => {
+        if (far) showStrokes(m, latest.current.strokes)
+        grabbed = -1
+        stroke = []
+        origin = null
+        far = false
+    }
+
+    const down = (e: PointerEvent) => {
+        if (e.button === 2) {
+            e.preventDefault()
+            cancel()
+            rightPan = { id: e.pointerId, x: e.clientX, y: e.clientY }
+            m.getCanvas().style.cursor = 'grabbing'
+            return
+        }
+        pointers.add(e.pointerId)
+        if (pointers.size > 1) {
+            cancel()
+            // enabled before MapLibre sees the touch, so two fingers pan and zoom right away
+            m.dragPan.enable()
+            return
+        }
+        if (e.button !== 0) return
+        origin = { x: e.clientX, y: e.clientY }
+        far = false
+        stroke = [toPoint(e)]
+        grabbed = pointAt(e)
+    }
+    const move = (e: PointerEvent) => {
+        if (rightPan && e.pointerId === rightPan.id) {
+            const dx = e.clientX - rightPan.x
+            const dy = e.clientY - rightPan.y
+            rightPan.x = e.clientX
+            rightPan.y = e.clientY
+            if (dx || dy) m.panBy([-dx, -dy], { duration: 0 })
+            return
+        }
+        if (!origin && e.pointerType === 'mouse' && e.target === m.getCanvas())
+            m.getCanvas().style.cursor = pointAt(e) >= 0 ? 'grab' : ''
+        if (!origin || pointers.size !== 1) return
+        far ||= Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > TAP_PIXELS[e.pointerType === 'touch' ? 'touch' : 'mouse']
+        if (!far || !drawing.current) return
+        const { strokes } = latest.current
+        // dragging from the end of a line draws on
+        if (strokes[grabbed]?.length === 1) {
+            showStrokes(m, strokes.map((s, i) => (i === grabbed ? [toPoint(e)] : s)))
+            return
+        }
+        stroke.push(toPoint(e))
+        showStrokes(m, [...strokes, stroke])
+    }
+    const up = (e: PointerEvent) => {
+        if (rightPan && e.pointerId === rightPan.id) {
+            rightPan = null
+            m.getCanvas().style.cursor = ''
+            return
+        }
+        const multi = pointers.size > 1
+        pointers.delete(e.pointerId)
+        if (pointers.size === 0 && drawing.current) m.dragPan.disable()
+        if (multi || !origin) return
+        const done = stroke
+        const dragged = far
+        const point = far && latest.current.strokes[grabbed]?.length !== 1 ? -1 : grabbed
+        const { mode, onStroke, onTap, onSelect, onRemovePoint, onMovePoint } = latest.current
+        if (e.type === 'pointercancel') return cancel()
+        grabbed = -1
+        origin = null
+        stroke = []
+        far = false
+        if (point >= 0 && drawing.current) {
+            if (dragged) onMovePoint(point, toPoint(e))
+            else onRemovePoint(point)
+        } else if (!dragged) {
+            const box = element.getBoundingClientRect()
+            const [x, y] = [e.clientX - box.left, e.clientY - box.top]
+            const hit = m.getLayer('alternatives')
+                ? m.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: ['alternatives'] })[0]
+                : undefined
+            if (mode === 'pick' && hit) onSelect(Number(hit.properties.index))
+            else if (mode === 'pick') onTap(done[0])
+            else if (drawing.current) onStroke(done)
+        } else if (drawing.current && done.length > 1) onStroke(done)
+    }
+
+    // typing a space or pressing a focused button must keep working
+    const typing = (e: KeyboardEvent) => (e.target as HTMLElement).closest?.('input, textarea, select, button, a, [role=slider]')
+    let spacePanning = false
+    const endSpacePan = () => {
+        if (!spacePanning) return
+        spacePanning = false
+        drawing.current = true
+        m.dragPan.disable()
+    }
+    const keyDown = (e: KeyboardEvent) => {
+        if (e.code !== 'Space' || spacePanning || typing(e) || !drawing.current) return
+        e.preventDefault()
+        cancel()
+        spacePanning = true
+        drawing.current = false
+        m.dragPan.enable()
+    }
+    const keyUp = (e: KeyboardEvent) => {
+        if (e.code === 'Space') endSpacePan()
+    }
+
+    const preventMenu = (e: MouseEvent) => e.preventDefault()
+
+    element.addEventListener('pointerdown', down, true)
+    element.addEventListener('contextmenu', preventMenu)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    window.addEventListener('keydown', keyDown)
+    window.addEventListener('keyup', keyUp)
+    window.addEventListener('blur', endSpacePan)
+    return () => {
+        endSpacePan()
+        element.removeEventListener('pointerdown', down, true)
+        element.removeEventListener('contextmenu', preventMenu)
+        window.removeEventListener('pointermove', move)
+        window.removeEventListener('pointerup', up)
+        window.removeEventListener('pointercancel', up)
+        window.removeEventListener('keydown', keyDown)
+        window.removeEventListener('keyup', keyUp)
+        window.removeEventListener('blur', endSpacePan)
+    }
+}

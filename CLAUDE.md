@@ -58,4 +58,4 @@ npm run screenshots                  # walkthrough, regenerates docs/*.jpg (need
 
 ## Known limits
 
-Komoot and Garmin have no open upload API, so export goes through GPX or the share sheet. No address search, no street names, no turn-by-turn navigation, no sync between devices, coverage only where tiles are loaded.
+Komoot and Garmin have no open upload API, so export goes through GPX or the share sheet. No turn-by-turn navigation; BRouter has no street names in point lists (climb/pass names come from Photon, and tours planned with the `graphhopper` branch keep their street names). Multi-device & multi-user sync, on-demand `.rd5` tile downloads, and live TomTom pass closures run via the NAS sidecar (`nas/sync.mjs`).

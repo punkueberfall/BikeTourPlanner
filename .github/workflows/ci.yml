@@ -9,9 +9,6 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,7 +16,17 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: npm ci --no-fund --no-audit
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
+      - name: Check NAS sidecar syntax
+        run: node --check nas/sync.mjs && node --check nas/tiles.mjs && node --check nas/closures.mjs
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci --no-fund --no-audit
+      - name: Typecheck
+        working-directory: web
+        run: npm run typecheck
+      - name: Unit, contract & UI tests
+        working-directory: web
+        run: npm test
+      - name: Production build
+        working-directory: web
+        run: npm run build

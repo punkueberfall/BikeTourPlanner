@@ -30,6 +30,15 @@ const PHOTON = 'https://photon.komoot.io'
 export const placeKey = (point: ArrayLike<number>) => `${Number(point[0]).toFixed(4)},${Number(point[1]).toFixed(4)}`
 
 const cache = new Map<string, string>()
+const MAX_PLACE_CACHE = 500
+
+function rememberPlace(key: string, name: string) {
+    cache.set(key, name)
+    if (cache.size > MAX_PLACE_CACHE) {
+        const oldest = cache.keys().next().value
+        if (oldest !== undefined) cache.delete(oldest)
+    }
+}
 
 /** Priority for naming a climb summit or destination from Photon OSM features (higher = better). */
 export function featureRank(props: NonNullable<PhotonFeature['properties']>): number {
@@ -69,7 +78,7 @@ export async function reversePlace(point: Point2, signal?: AbortSignal): Promise
         if (!res.ok) return ''
         const json = (await res.json()) as { features?: PhotonFeature[] }
         const name = pickPlaceName(json.features ?? [])
-        if (name) cache.set(key, name)
+        if (name) rememberPlace(key, name)
         return name
     } catch {
         return ''

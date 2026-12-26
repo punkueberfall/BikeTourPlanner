@@ -1,0 +1,387 @@
+/* tours */
+.page {
+    padding-block: 32px 96px;
+    display: grid;
+    gap: 24px;
+    align-content: start;
+}
+.page-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: end;
+    gap: 16px;
+}
+.empty {
+    display: grid;
+    gap: 12px;
+    justify-items: start;
+    padding: 28px;
+    border-radius: 12px;
+    background: var(--pane);
+}
+.empty > p:first-child {
+    font-size: 20px;
+    font-weight: 600;
+}
+.tours-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.tours-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 320px;
+    justify-content: flex-end;
+}
+.tours-search {
+    flex: 1 1 200px;
+    max-width: 320px;
+}
+.tours-sort {
+    min-width: 175px;
+}
+.rename-form {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 8px 16px 0;
+}
+.rename-form input {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+    border-radius: 10px;
+}
+.wind-tip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+}
+.wind-reverse {
+    color: var(--road);
+    font-weight: 600;
+}
+.year-select {
+    min-width: 104px;
+}
+.tours {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+    gap: 20px;
+}
+.tour {
+    display: flex;
+    flex-direction: column;
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--pane);
+}
+.tour-view {
+    display: block;
+    text-decoration: none;
+    flex: 1;
+}
+.tour-view > *:not(.tour-pic) {
+    padding-inline: 16px;
+}
+.tour-view h2 {
+    margin: 14px 0 4px;
+    overflow-wrap: anywhere;
+}
+.tour-view:hover h2 {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+.tour-pic {
+    display: block;
+    position: relative;
+    background: var(--sky);
+}
+.tour-pic .track {
+    padding-bottom: 34px;
+}
+.tour-pic .track-line {
+    stroke: var(--deep);
+}
+.tour-pic .mini {
+    position: absolute;
+    inset: auto 0 0;
+    height: 44px;
+}
+.rides {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 10px 16px 0;
+}
+.rides li {
+    display: flex;
+    align-items: center;
+    padding-left: 10px;
+    border-radius: 8px;
+    background: var(--card);
+    font-size: 15px;
+}
+.rides button {
+    display: grid;
+    place-items: center;
+    min-width: 40px;
+    min-height: 40px;
+    border: 0;
+    background: none;
+}
+.tour-actions,
+.ride-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 14px 16px 16px;
+}
+.tour-actions .button.icon {
+    margin-left: auto;
+}
+
+/* analytics */
+.year-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 28px 8px;
+}
+.filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.filters .tabs {
+    background: color-mix(in oklab, var(--deep) 18%, transparent);
+}
+.year-chart {
+    position: relative;
+}
+.year-chart .hero-readout {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    translate: -50% 0;
+    pointer-events: none;
+}
+.year {
+    --sky: light-dark(#ff7a59, #a8432f);
+}
+.year-grid line {
+    stroke: light-dark(#0b2a33, #fff);
+    stroke-opacity: 0.22;
+}
+.year-grid text {
+    font-size: 14px;
+    fill: var(--ink);
+    paint-order: stroke;
+    stroke: var(--sky);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+}
+.year-before {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 2;
+    stroke-dasharray: 2 6;
+    stroke-linecap: round;
+}
+.year-dot {
+    fill: var(--road);
+    stroke: var(--deep);
+    stroke-width: 3;
+}
+.charts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 44px 56px;
+    padding-block: 40px 96px;
+}
+.chart {
+    display: grid;
+    gap: 16px;
+    align-content: start;
+}
+.chart.wide {
+    grid-column: 1 / -1;
+}
+.columns {
+    position: relative;
+    height: 240px;
+    margin: 14px 0 0 48px;
+    display: flex;
+}
+.columns-grid {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--rule);
+}
+.columns-grid span {
+    position: absolute;
+    right: calc(100% + 8px);
+    translate: 0 -50%;
+    font-size: 14px;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+}
+.column {
+    position: relative;
+    flex: 1;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+}
+.column i {
+    width: min(24px, 60%);
+    border-radius: 4px 4px 0 0;
+    background: var(--series-1);
+}
+.column:hover {
+    background: color-mix(in oklab, var(--ink) 7%, transparent);
+}
+.column b {
+    position: absolute;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-weight: 600;
+    font-size: 15px;
+}
+.columns-names {
+    display: flex;
+    margin-left: 48px;
+    margin-top: -10px;
+    font-size: 14px;
+    color: var(--ink-2);
+}
+.columns-names span {
+    flex: 1;
+    text-align: center;
+}
+.chart-note {
+    color: var(--ink-2);
+    min-height: 1.5em;
+}
+.hbars {
+    display: grid;
+    gap: 12px;
+}
+.hbars li {
+    display: grid;
+    grid-template-columns: 90px minmax(0, 1fr) 84px;
+    gap: 12px;
+    align-items: center;
+}
+.hbars li > span:last-child {
+    text-align: right;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.hbar i {
+    display: block;
+    height: 18px;
+    min-width: 2px;
+    border-radius: 0 4px 4px 0;
+    background: var(--series-1);
+}
+.records a {
+    display: grid;
+    padding: 10px 0;
+    border-top: 1px solid var(--rule);
+    text-decoration: none;
+}
+.records a:hover span {
+    text-decoration: underline;
+}
+.records b {
+    font: 700 28px/1.1 var(--display);
+}
+.legend {
+    display: flex;
+    gap: 18px;
+}
+.legend li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.legend .dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--series-1);
+}
+.legend .dot.open {
+    background: none;
+    box-shadow: inset 0 0 0 2.5px var(--series-1);
+}
+.scatter line {
+    stroke: var(--rule);
+}
+.scatter text {
+    font-size: 14px;
+    fill: var(--ink-2);
+}
+.scatter circle.dot {
+    fill: var(--series-1);
+    stroke: var(--bg);
+    stroke-width: 2;
+}
+.scatter circle.dot.open {
+    fill: var(--bg);
+    stroke: var(--series-1);
+    stroke-width: 2.5;
+}
+.scatter .hit {
+    fill: transparent;
+}
+.chart summary {
+    cursor: pointer;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+.scroll {
+    overflow-x: auto;
+}
+table {
+    border-collapse: collapse;
+    width: 100%;
+    font-variant-numeric: tabular-nums;
+}
+th,
+td {
+    text-align: right;
+    padding: 8px 0 8px 16px;
+    border-bottom: 1px solid var(--rule);
+    white-space: nowrap;
+}
+th {
+    font-weight: 600;
+    color: var(--ink-2);
+}
+th:first-child,
+td:first-child {
+    text-align: left;
+    padding-left: 0;
+}

@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 // @ts-expect-error plain ESM server module in nas/
-import { createSyncServer } from '../../nas/sync.mjs'
-import { mergeSync, syncWithServer, type SyncPayload } from '../src/lib/sync'
+import { createSyncServer, mergePayloads, validatePayload } from '../../nas/sync.mjs'
+import { mergeSync, parseSyncPayload, syncWithServer, type SyncPayload } from '../src/lib/sync'
 import { route, tour } from './helpers'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -70,6 +70,36 @@ describe('mergeSync (client deterministic merge)', () => {
     it('treats 404 as unavailable so local installs without sync stay quiet', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, type: 'basic' }))
         expect(await syncWithServer({ version: 1, tours: [], deleted: {} })).toEqual({ status: 'unavailable' })
+    })
+
+    it('keeps client parseSyncPayload/mergeSync in strict contract parity with nas/sync.mjs', () => {
+        const now = new Date().toISOString()
+        const badRider = { version: 1, tours: [], deleted: {}, rider: { ftp: 999, weight: 75, updatedAt: now } }
+        expect(parseSyncPayload(badRider)).toBeNull()
+        expect(validatePayload(badRider)).toBeNull()
+
+        const badProto = JSON.parse('{"version":1,"tours":[],"deleted":{"__proto__":"2026-12-26T10:00:00Z"}}')
+        expect(parseSyncPayload(badProto)).toBeNull()
+        expect(validatePayload(badProto)).toBeNull()
+
+        const a: SyncPayload = {
+            version: 1,
+            tours: [tour({ id: 'x', name: 'A', updatedAt: '2026-12-20T10:00:00.000Z', rides: ['2026-12-20'] })],
+            deleted: {},
+            rider: { ftp: 210, weight: 75, updatedAt: '2026-12-20T10:00:00.000Z' },
+        }
+        const b: SyncPayload = {
+            version: 1,
+            tours: [tour({ id: 'x', name: 'B', updatedAt: '2026-12-21T10:00:00.000Z', rides: ['2026-12-21'] })],
+            deleted: {},
+            rider: { ftp: 225, weight: 74, updatedAt: '2026-12-21T10:00:00.000Z' },
+        }
+        const clientMerged = mergeSync(a, b)
+        const serverMerged = mergePayloads(a, b) as SyncPayload
+        expect(clientMerged.tours.map(t => [t.id, t.name, t.rides])).toEqual(
+            serverMerged.tours.map(t => [t.id, t.name, t.rides]),
+        )
+        expect(clientMerged.rider).toEqual(serverMerged.rider)
     })
 })
 

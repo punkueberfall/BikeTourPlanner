@@ -1,0 +1,154 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { buildProfile, findClimbs, rideTimes } from '../src/lib/profile'
+import RouteHero from '../src/ui/RouteHero'
+import SyncStatus from '../src/ui/SyncStatus'
+import Tours from '../src/ui/Tours'
+import { route, tour } from './helpers'
+
+;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let host: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    // Stub ResizeObserver for RouteHero in jsdom
+    vi.stubGlobal(
+        'ResizeObserver',
+        class {
+            cb: ResizeObserverCallback
+            constructor(cb: ResizeObserverCallback) {
+                this.cb = cb
+            }
+            observe() {
+                this.cb([{ contentRect: { width: 800 } } as ResizeObserverEntry], this as unknown as ResizeObserver)
+            }
+            disconnect() {}
+            unobserve() {}
+        },
+    )
+})
+
+afterEach(() => {
+    act(() => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+})
+
+describe('UI component flows', () => {
+    it('filters, sorts, and inline-renames tours in Tours.tsx', async () => {
+        const onChange = vi.fn().mockResolvedValue(true)
+        const t1 = tour({
+            id: 't1',
+            name: 'Gollersattel Runde',
+            createdAt: '2026-12-20T10:00:00Z',
+            route: route({ distance: 45_000, ascend: 900, placeNames: { '15.5,47.2': 'Gollersattel' } }),
+        })
+        const t2 = tour({
+            id: 't2',
+            name: 'Flache Mur-Runde',
+            createdAt: '2026-12-22T10:00:00Z',
+            route: route({ distance: 80_000, ascend: 200 }),
+            rides: ['2026-12-22'],
+        })
+
+        act(() => {
+            root.render(
+                <Tours tours={[t2, t1]} onChange={onChange} onDelete={vi.fn()} onOpen={vi.fn()} notify={vi.fn()} />,
+            )
+        })
+        expect(host.querySelectorAll('.tour')).toHaveLength(2)
+
+        // Filter by search query matching cached pass name
+        const search = host.querySelector('input[type="search"]') as HTMLInputElement
+        act(() => {
+            const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+            set.call(search, 'goller')
+            search.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        expect(host.querySelectorAll('.tour')).toHaveLength(1)
+        expect(host.textContent).toContain('Gollersattel Runde')
+
+        // Open inline rename & submit
+        const renameBtn = host.querySelector('button[title="Umbenennen"]') as HTMLButtonElement
+        act(() => renameBtn.click())
+        const renameInput = host.querySelector('.rename-form input') as HTMLInputElement
+        expect(renameInput).toBeTruthy()
+        act(() => {
+            const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+            set.call(renameInput, 'Gollersattel Classic')
+            renameInput.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        await act(async () => {
+            ;(host.querySelector('.rename-form') as HTMLFormElement).dispatchEvent(
+                new Event('submit', { bubbles: true, cancelable: true }),
+            )
+        })
+        expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ id: 't1', name: 'Gollersattel Classic' })])
+    })
+
+    it('shows active Cloudflare Access user in SyncStatus popover', () => {
+        act(() => {
+            root.render(
+                <SyncStatus
+                    status={{ mode: 'ok', message: '', lastSync: '14:30', user: 'stefan@example.com' }}
+                    token=""
+                    onToken={vi.fn()}
+                    onSync={vi.fn()}
+                />,
+            )
+        })
+        const trigger = host.querySelector('.sync-btn') as HTMLButtonElement
+        act(() => trigger.click())
+        expect(host.querySelector('.sync-pop')?.textContent).toContain('stefan@example.com')
+    })
+
+    it('renders RouteHero warning markers as sibling buttons outside the SVG slider (clean ARIA)', () => {
+        const r = route({
+            distance: 20_000,
+            coords: [
+                [15.4, 47.1, 400],
+                [15.45, 47.15, 1318],
+                [15.5, 47.1, 450],
+            ],
+        })
+        const profile = buildProfile(r.coords, r.distance)
+        const analysis = { profile, climbs: findClimbs(profile), times: rideTimes(profile, { ftp: 200, weight: 75 }, 0.72, 0.004) }
+        const onPosition = vi.fn()
+
+        act(() => {
+            root.render(
+                <RouteHero
+                    analysis={analysis}
+                    typeId="huegelig"
+                    height={360}
+                    position={null}
+                    onPosition={onPosition}
+                    warnings={[
+                        {
+                            id: 'snow-1',
+                            source: 'weather',
+                            severity: 'danger',
+                            title: 'Schnee am höchsten Punkt (1318 m): ca. 24 cm',
+                            detail: 'Aktuell 4 °C',
+                            point: [15.45, 47.15],
+                            at: Math.floor(profile.position.length / 2),
+                        },
+                    ]}
+                />,
+            )
+        })
+        // No interactive role="button" nested inside role="slider"
+        expect(host.querySelector('svg[role="slider"] [role="button"]')).toBeNull()
+        const hitBtn = host.querySelector('.hero-warning-hit') as HTMLButtonElement
+        expect(hitBtn).toBeTruthy()
+        act(() => hitBtn.click())
+        expect(onPosition).toHaveBeenCalled()
+        expect(host.querySelector('.hero-warning-tip')?.textContent).toContain('Schnee am höchsten Punkt')
+    })
+})

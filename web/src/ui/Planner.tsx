@@ -4,21 +4,17 @@ import {
     Check,
     ChevronDown,
     ChevronUp,
-    LocateFixed,
-    MapPin,
     Mountain,
     Redo2,
     RefreshCw,
     Repeat,
     Save,
-    Search as SearchIcon,
     Share,
     Trash2,
     Undo2,
-    Wind,
 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { compass, duration, hm, int, km, percent } from '../lib/format'
+import { duration, hm, km, percent } from '../lib/format'
 import { findApproaches, type ClimbApproach } from '../lib/approaches'
 import { checkPassPoint, checkRouteClosures, type RouteWarning } from '../lib/closures'
 import type { PlaceResult } from '../lib/places'
@@ -28,20 +24,15 @@ import { RoutingError, type Point2 } from '../lib/routing'
 import { isFreehand } from '../lib/sketch'
 import { loadSyncToken, loadViewport, type Settings } from '../lib/store'
 import { fits, suggest, type Range, type Search, type Shape, type Suggestion } from '../lib/suggest'
-import { analyzeWind, fetchWind, formatHalfWind, windCompass, type LiveWeather } from '../lib/weather'
+import { analyzeWind, fetchWind, formatHalfWind, type LiveWeather } from '../lib/weather'
 import type { Planner as PlannerApi } from '../usePlanner'
-import { ExportButtons, MiniProfile, type Notify } from './bits'
-import { Fidelity, PlaceSearch, PointList, RangeField, Ridge, RIDGES, WaysNote } from './planner/Controls'
+import { ExportButtons, type Notify } from './bits'
+import { Fidelity, PlaceSearch, PointList, Ridge, RIDGES, WaysNote } from './planner/Controls'
+import { FindPanel } from './planner/FindPanel'
 import RouteHero, { useAnalysis } from './RouteHero'
 import { useMediaQuery } from './useMediaQuery'
 
 const MapView = lazy(() => import('./MapView'))
-
-const SHAPES: { id: Shape; name: string }[] = [
-    { id: 'loop', name: 'Rundkurs' },
-    { id: 'return', name: 'Hin und zurück' },
-    { id: 'oneway', name: 'Nur hin' },
-]
 
 const ANY_ASCEND: Range = [0, Infinity]
 /** About 10 % either side of the usual length. */
@@ -49,7 +40,6 @@ const usualLength = ({ length: { initial, step } }: RideType): Range => {
     const slack = Math.max(step, Math.round((initial * 0.1) / step) * step)
     return [initial - slack, initial + slack]
 }
-const ascendLimit = (length: Range) => Math.max(100, Math.round((length[1] * 40) / 100) * 100)
 
 const NO_ROUTES: never[] = []
 
@@ -266,7 +256,6 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
         clearFocus()
     }
 
-    const maxAscend = ascendLimit(length)
     const suggestions = found?.list
     const missed = !!suggestions?.length && !fits(suggestions[0].route, found!.search)
     const freehand = isFreehand(state.strokes)
@@ -382,112 +371,38 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                             <PointList strokes={state.strokes} stops={state.route?.stops} onRemove={remove} />
                         </section>
                     ) : (
-                        <section className="block">
-                            <div className="start-row">
-                                <MapPin size={20} />
-                                <p>{start ? 'Start ist gesetzt. Tippe auf die Karte, um ihn zu verschieben.' : 'Start ist die Kartenmitte. Tippe auf die Karte, um ihn zu setzen.'}</p>
-                                <button className="icon" onClick={locate} title="Mein Standort" aria-label="Mein Standort als Start">
-                                    <LocateFixed size={20} />
-                                </button>
-                            </div>
-                            <div className="tabs" role="group" aria-label="Form der Strecke">
-                                {SHAPES.map(s => (
-                                    <button key={s.id} aria-pressed={shape === s.id} onClick={() => setShape(s.id)}>
-                                        {s.name}
-                                    </button>
-                                ))}
-                            </div>
-                            <RangeField
-                                label={type.id === 'crit' ? 'Länge pro Runde' : 'Länge'}
-                                text={`${length.map(v => v.toLocaleString('de-AT')).join(' bis ')} km`}
-                                {...type.length}
-                                value={length}
-                                onChange={next => {
-                                    setLength(next)
-                                    const limit = ascendLimit(next)
-                                    setAscend(([lo, hi]) => [Math.min(lo, limit - 50), hi >= limit ? Infinity : hi])
-                                }}
-                            />
-                            <RangeField
-                                label="Höhenmeter"
-                                text={ascendText(ascend)}
-                                min={0}
-                                max={maxAscend}
-                                step={maxAscend > 400 ? 50 : 10}
-                                value={[ascend[0], Math.min(ascend[1], maxAscend)]}
-                                onChange={([lo, hi]) => setAscend([lo, hi >= maxAscend ? Infinity : hi])}
-                            />
-                            <button
-                                type="button"
-                                className={`button wide wind-opt ${windOpt ? 'active' : ''}`}
-                                aria-pressed={windOpt}
-                                onClick={() => setWindOpt(v => !v)}
-                                title="Runden so wählen, dass du erst in den Wind und mit Rückenwind heim fährst"
-                            >
-                                <Wind size={18} />
-                                <span>
-                                    {windOpt && searchWind
-                                        ? `Rückenwind heim (${int(searchWind.speedKmh)} km/h ${windCompass(searchWind.fromDeg)} · ${int(searchWind.tempC)} °C)`
-                                        : 'Rückenwind heim (Live-Wind)'}
-                                </span>
-                            </button>
-                            <div className="find-actions">
-                                <button className="button primary wide" onClick={find} disabled={searching}>
-                                    <SearchIcon size={18} />{' '}
-                                    {searching
-                                        ? progress && progress[1] > 0
-                                            ? `Suche … ${progress[0]}/${progress[1]}`
-                                            : 'Suche in alle Richtungen …'
-                                        : 'Strecken suchen'}
-                                </button>
-                                {searching && (
-                                    <button
-                                        type="button"
-                                        className="button"
-                                        onClick={() => {
-                                            search.current?.abort()
-                                            setSearching(false)
-                                            setProgress(null)
-                                        }}
-                                    >
-                                        Abbrechen
-                                    </button>
-                                )}
-                            </div>
-                            <div role="status">
-                                {searchError && <p className="error">{searchError}</p>}
-                                {suggestions && !suggestions.length && (
-                                    <p className="error">Ab hier passt nichts zu deiner Länge. Ändere sie oder verschiebe den Start.</p>
-                                )}
-                                {missed && (
-                                    <p className="error">In deinen Grenzen habe ich ab hier nichts gefunden. Das kommt am nächsten:</p>
-                                )}
-                            </div>
-                            {!!suggestions?.length && (
-                                <ol className="found">
-                                    {suggestions.map((s, i) => (
-                                        <li key={s.heading}>
-                                            <button
-                                                aria-pressed={selected === i}
-                                                onClick={() => {
-                                                    choose(suggestions, i)
-                                                    setSheet(false)
-                                                }}
-                                            >
-                                                <MiniProfile coords={s.route.coords} />
-                                                <b>Richtung {compass(s.heading)}</b>
-                                                <span>
-                                                    {km(s.route.distance)}, {hm(s.route.ascend)}, {duration(suggestionMeta[i]?.seconds ?? 0)}
-                                                </span>
-                                                <span className="dim">
-                                                    {[reason(s, type.id, state.ways), suggestionMeta[i]?.windNote].filter(Boolean).join(' · ')}
-                                                </span>
-                                            </button>
-                                        </li>
-                                    ))}
-                                </ol>
-                            )}
-                        </section>
+                        <FindPanel
+                            type={type}
+                            ways={state.ways}
+                            start={start}
+                            shape={shape}
+                            length={length}
+                            ascend={ascend}
+                            windOpt={windOpt}
+                            searchWind={searchWind}
+                            searching={searching}
+                            progress={progress}
+                            searchError={searchError}
+                            suggestions={suggestions}
+                            missed={missed}
+                            selected={selected}
+                            suggestionMeta={suggestionMeta}
+                            onLocate={locate}
+                            onShape={setShape}
+                            onLength={setLength}
+                            onAscend={setAscend}
+                            onToggleWind={() => setWindOpt(v => !v)}
+                            onFind={find}
+                            onCancel={() => {
+                                search.current?.abort()
+                                setSearching(false)
+                                setProgress(null)
+                            }}
+                            onChoose={(list, i) => {
+                                choose(list, i)
+                                setSheet(false)
+                            }}
+                        />
                     )}
                 </div>
             </aside>
@@ -666,34 +581,4 @@ function useAlternatives(found: Suggestion[] | undefined) {
     const cache = useRef<{ found?: Suggestion[]; list: Suggestion['route']['coords'][] }>({ list: NO_ROUTES })
     if (cache.current.found !== found) cache.current = { found, list: found?.map(s => s.route.coords) ?? NO_ROUTES }
     return cache.current.list
-}
-
-/** The one fact that shows how well a suggestion fits the ride type. */
-function reason({ route }: Suggestion, typeId: string, ways: WaysId): string {
-    const f = route.facts
-    if (!f) return ''
-    if (ways === 'bike' || ways === 'bikeonly') return `${percent(f.cycleway ?? 0)} Radweg`
-    if (ways === 'side') return `${percent(1 - (f.main ?? 0))} abseits größerer Straßen`
-    const quiet = `${percent(1 - f.busy)} abseits großer Straßen`
-    switch (typeId) {
-        case 'schnell':
-            return `${percent(f.unpaved)} Schotter, ${int(Math.round(f.turnsPerKm * 10))} Abzweigungen auf 10 km`
-        case 'huegelig':
-            return `${int(f.climbPerKm)} Hm pro Kilometer`
-        case 'gravel':
-            return `${percent(f.unpaved)} Schotter und Naturweg`
-        case 'crit':
-            return `${int(route.ascend)} Hm pro Runde, ${quiet}`
-        case 'tt':
-            return `${int(f.climbPerKm)} Hm pro Kilometer, ${int(Math.round(f.turnsPerKm * 10))} Abzweigungen auf 10 km`
-        case 'genuss':
-            return `${percent(f.network)} auf ausgeschilderten Radrouten`
-        default:
-            return quiet
-    }
-}
-
-function ascendText([min, max]: Range): string {
-    if (max === Infinity) return min ? `ab ${hm(min)}` : 'egal'
-    return min ? `${int(min)} bis ${hm(max)}` : `bis ${hm(max)}`
 }

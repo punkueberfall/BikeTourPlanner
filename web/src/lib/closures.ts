@@ -288,6 +288,7 @@ async function fetchSummitSnowWarning(
 
 const reportCache = new Map<string, { at: number; report: ClosureReport }>()
 const CLIENT_CACHE_MS = 10 * 60 * 1000
+const MAX_REPORT_CACHE = 80
 
 function routeKey(points: Point2[]): string {
     const a = points[0]
@@ -335,6 +336,10 @@ export async function checkRouteClosures(
     )
     const report: ClosureReport = { warnings, tomtomEnabled: tt.enabled }
     reportCache.set(key, { at: Date.now(), report })
+    if (reportCache.size > MAX_REPORT_CACHE) {
+        const oldest = reportCache.keys().next().value
+        if (oldest !== undefined) reportCache.delete(oldest)
+    }
     return report
 }
 
