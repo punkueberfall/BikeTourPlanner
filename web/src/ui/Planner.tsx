@@ -306,15 +306,17 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                     {sheet ? <ChevronDown size={22} /> : <ChevronUp size={22} />}
                 </button>
                 <div className="panel-body">
-                    <div className="tabs" role="group" aria-label="Art der Planung">
-                        <button aria-pressed={tab === 'draw'} onClick={() => setTab('draw')}>
-                            Selbst zeichnen
-                        </button>
-                        <button aria-pressed={tab === 'find'} onClick={() => setTab('find')}>
-                            Strecke finden
-                        </button>
+                    <div className="panel-top">
+                        <div className="tabs" role="group" aria-label="Art der Planung">
+                            <button aria-pressed={tab === 'draw'} onClick={() => setTab('draw')}>
+                                Selbst zeichnen
+                            </button>
+                            <button aria-pressed={tab === 'find'} onClick={() => setTab('find')}>
+                                Strecke finden
+                            </button>
+                        </div>
+                        <PlaceSearch bias={getBias} onPick={pickPlace} />
                     </div>
-                    <PlaceSearch bias={getBias} onPick={pickPlace} />
                     <fieldset className="types">
                         <legend>Was fährst du?</legend>
                         <div>
@@ -333,23 +335,26 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                                 </label>
                             ))}
                         </div>
-                        <p className="dim">{type.hint}.</p>
+                        <p className="dim type-hint">{type.hint}.</p>
                     </fieldset>
                     <label className="ways">
-                        Welche Wege?
-                        <select
-                            value={state.ways}
-                            onChange={e => {
-                                forget()
-                                planner.setWays(e.target.value as WaysId)
-                            }}
-                        >
-                            {WAYS.map(w => (
-                                <option key={w.id} value={w.id}>
-                                    {w.name}
-                                </option>
-                            ))}
-                        </select>
+                        <span className="field-label">Welche Wege?</span>
+                        <span className="select-wrap">
+                            <select
+                                value={state.ways}
+                                onChange={e => {
+                                    forget()
+                                    planner.setWays(e.target.value as WaysId)
+                                }}
+                            >
+                                {WAYS.map(w => (
+                                    <option key={w.id} value={w.id}>
+                                        {w.name}
+                                    </option>
+                                ))}
+                            </select>
+                            <ChevronDown size={16} className="select-chevron" aria-hidden="true" />
+                        </span>
                     </label>
                     {state.route?.facts && <WaysNote facts={state.route.facts} ways={state.ways} />}
 

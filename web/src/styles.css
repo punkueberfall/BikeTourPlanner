@@ -201,25 +201,38 @@ input[type='range'] {
     margin: 0;
     accent-color: light-dark(#0d3b45, #ffd84d);
 }
+select option {
+    background: var(--card);
+    color: var(--ink);
+}
 .tabs {
     display: flex;
     gap: 4px;
     padding: 4px;
+    border: 1px solid color-mix(in oklab, var(--rule) 55%, transparent);
     border-radius: 10px;
-    background: color-mix(in oklab, var(--ink) 9%, transparent);
+    background: color-mix(in oklab, var(--ink) 8%, transparent);
 }
 .tabs button {
     flex: 1 1 auto;
-    min-height: 40px;
+    min-height: 38px;
     padding: 0 10px;
     border: 0;
     border-radius: 7px;
     background: none;
+    color: var(--ink-2);
+    font-size: 15px;
     font-weight: 500;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+.tabs button:hover:not([aria-pressed='true']) {
+    color: var(--ink);
 }
 .tabs button[aria-pressed='true'] {
     background: var(--deep);
     color: var(--on-deep);
+    font-weight: 600;
+    box-shadow: 0 1px 3px #0003;
 }
 .tabs.short {
     width: fit-content;
@@ -386,10 +399,17 @@ input[type='range'] {
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
     background: var(--pane);
+    border-right: 1px solid color-mix(in oklab, var(--rule) 55%, transparent);
     scrollbar-width: thin;
 }
 .sheet-scrim {
     display: none;
+}
+.panel-top {
+    display: grid;
+    gap: 10px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid color-mix(in oklab, var(--rule) 55%, transparent);
 }
 .place-search {
     position: relative;
@@ -398,11 +418,15 @@ input[type='range'] {
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 44px;
+    min-height: 42px;
     padding: 0 4px 0 12px;
-    border: 1px solid var(--rule);
-    border-radius: 8px;
+    border: 1px solid color-mix(in oklab, var(--rule) 75%, transparent);
+    border-radius: 10px;
     background: var(--card);
+    transition: border-color 0.15s ease;
+}
+.place-input:hover {
+    border-color: var(--ink-2);
 }
 .place-input:focus-within {
     outline: 3px solid var(--focus);
@@ -410,14 +434,20 @@ input[type='range'] {
 }
 .place-input input {
     flex: 1;
-    min-height: 40px;
+    min-height: 38px;
     padding: 0;
     border: 0;
     background: none;
+    font-size: 15px;
     outline: none;
+}
+.place-input input::placeholder {
+    color: var(--ink-2);
+    opacity: 0.85;
 }
 .place-input svg {
     color: var(--ink-2);
+    flex: none;
 }
 .place-results {
     position: absolute;
@@ -457,8 +487,8 @@ input[type='range'] {
 }
 .panel-body {
     display: grid;
-    gap: 22px;
-    padding: 16px 18px 32px;
+    gap: 18px;
+    padding: 16px 18px 28px;
 }
 .sheet-bar {
     display: none;
@@ -468,20 +498,32 @@ input[type='range'] {
     margin: 0;
     padding: 0;
 }
+.types legend,
+.field-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+}
 .types legend {
-    font: 700 26px/1.1 var(--display);
     padding: 0;
     margin-bottom: 10px;
 }
 .types > div {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: 8px;
-    margin-bottom: 8px;
 }
 .types label {
+    grid-column: span 3;
     position: relative; /* keeps the hidden radio inside the scrolling row */
     cursor: pointer;
+}
+.types label:nth-child(n + 5) {
+    grid-column: span 4;
 }
 .types input {
     position: absolute;
@@ -492,17 +534,19 @@ input[type='range'] {
     overflow: hidden;
     border-radius: 10px;
     background: var(--card);
-    font-size: 15px;
+    font-size: 14px;
     line-height: 28px;
     text-align: center;
-    box-shadow: 0 0 0 1px var(--rule);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--rule) 75%, transparent);
+    transition: box-shadow 0.15s ease, transform 0.12s ease;
 }
 .types svg {
     width: 100%;
-    height: 40px;
+    height: 38px;
     background: var(--sky);
     fill: var(--deep);
-    opacity: 0.75;
+    opacity: 0.82;
+    transition: opacity 0.15s ease;
 }
 .types .ridge-road {
     fill: none;
@@ -510,11 +554,16 @@ input[type='range'] {
     stroke-width: 3;
     vector-effect: non-scaling-stroke;
 }
+.types label:hover > span {
+    box-shadow: 0 0 0 1px var(--ink-2);
+}
 .types label:hover svg {
     opacity: 1;
 }
 .types input:checked + span {
-    box-shadow: 0 0 0 3px var(--ink);
+    box-shadow:
+        0 0 0 2px light-dark(#0d3b45, #ffd84d),
+        0 4px 12px #0004;
     font-weight: 600;
 }
 .types input:checked + span svg {
@@ -527,17 +576,48 @@ input[type='range'] {
     outline: 3px solid var(--focus);
     outline-offset: 4px;
 }
+.type-hint {
+    margin-top: 8px;
+    font-size: 14px;
+    line-height: 1.4;
+}
 .ways {
     display: grid;
-    gap: 6px;
-    font-weight: 500;
+    gap: 8px;
+}
+.select-wrap {
+    position: relative;
+    display: block;
 }
 .ways select {
+    appearance: none;
+    -webkit-appearance: none;
     width: 100%;
-    font-weight: 400;
+    min-height: 42px;
+    padding: 8px 38px 8px 12px;
+    border: 1px solid color-mix(in oklab, var(--rule) 75%, transparent);
+    border-radius: 10px;
+    background: var(--card);
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.15s ease;
+}
+.ways select:hover {
+    border-color: var(--ink-2);
+}
+.select-chevron {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    translate: 0 -50%;
+    color: var(--ink-2);
+    pointer-events: none;
 }
 .ways-note {
-    margin-top: -14px;
+    margin-top: -10px;
+    font-size: 14px;
+    line-height: 1.4;
 }
 .chart .surface + h2 {
     margin-top: 32px;
@@ -637,6 +717,10 @@ input[type='range'] {
 .block {
     display: grid;
     gap: 14px;
+}
+.block:not(:empty) {
+    padding-top: 18px;
+    border-top: 1px solid color-mix(in oklab, var(--rule) 55%, transparent);
 }
 .fidelity {
     display: block;
@@ -1984,6 +2068,7 @@ td:first-child {
         inset: auto 0 0;
         max-height: 100%;
         scrollbar-gutter: auto;
+        border-right: 0;
         border-radius: 14px 14px 0 0;
         box-shadow: 0 -2px 16px #0004;
     }
