@@ -15,12 +15,15 @@ import { date, hm, km } from '../lib/format'
 import { fromGpx, localDate } from '../lib/gpx'
 import { rideType } from '../lib/rideTypes'
 import { newId, parseBackup, toBackup, type Tour } from '../lib/store'
+import type { AddedCount } from '../lib/sync'
 import { trackToStroke } from '../usePlanner'
 import { MiniProfile, saveFile, TrackShape, type Notify } from './bits'
 
 interface Props {
     tours: Tour[]
-    onChange: (tours: Tour[]) => Promise<boolean>
+    /** gets the stored tour, because another tab may have changed it */
+    onChange: (id: string, change: (tour: Tour) => Tour) => Promise<boolean>
+    onImport: (tours: Tour[]) => Promise<AddedCount | null>
     onDelete: (tour: Tour) => void
     onOpen: (tour: Tour) => void
     notify: Notify
@@ -35,7 +38,7 @@ const FILTERS: { id: Filter; name: string }[] = [
     { id: 'ridden', name: 'Gefahren' },
 ]
 
-export default function Tours({ tours, onChange, onDelete, onOpen, notify }: Props) {
+export default function Tours({ tours, onChange, onImport, onDelete, onOpen, notify }: Props) {
     const [filter, setFilter] = useState<Filter>('all')
     const [query, setQuery] = useState('')
     const [sortBy, setSortBy] = useState<SortBy>('newest')
@@ -82,10 +85,10 @@ export default function Tours({ tours, onChange, onDelete, onOpen, notify }: Pro
                 problems.push(`${file.name}: ${e instanceof Error ? e.message : 'nicht lesbar'}`)
             }
         }
-        const stored = !added.length || (await onChange(added))
+        const count = added.length ? await onImport(added) : null
         if (problems.length) notify(problems.join(' '))
-        else if (stored)
-            notify(added.length === 1 ? `„${added[0].name}“ importiert.` : `${added.length} Touren importiert.`)
+        else if (count?.added === 1 && added.length === 1) notify(`„${added[0].name}“ importiert.`)
+        else if (count) notify(`Import: ${count.added} neu, ${count.merged} ergänzt, ${count.same} unverändert.`)
     }
 
     return (
@@ -208,13 +211,15 @@ export default function Tours({ tours, onChange, onDelete, onOpen, notify }: Pro
     )
 }
 
-function TourCard({ tour, onChange, onDelete, onOpen, notify }: Omit<Props, 'tours'> & { tour: Tour }) {
+function TourCard({ tour, onChange, onDelete, onOpen, notify }: Omit<Props, 'tours' | 'onImport'> & { tour: Tour }) {
     const [asking, setAsking] = useState(false)
     const [renaming, setRenaming] = useState(false)
     const [draftName, setDraftName] = useState(tour.name)
     const today = localDate(new Date())
     const [day, setDay] = useState(today)
     const type = rideType(tour.typeId)
+
+    const addRide = (d: string) => onChange(tour.id, t => ({ ...t, rides: [...t.rides, d].sort() }))
 
     const saveRename = async () => {
         const clean = draftName.trim()
@@ -223,7 +228,7 @@ function TourCard({ tour, onChange, onDelete, onOpen, notify }: Omit<Props, 'tou
             setRenaming(false)
             return
         }
-        if (await onChange([{ ...tour, name: clean }])) {
+        if (await onChange(tour.id, t => ({ ...t, name: clean }))) {
             setRenaming(false)
             notify(`Umbenannt in „${clean}“.`)
         }
@@ -286,12 +291,16 @@ function TourCard({ tour, onChange, onDelete, onOpen, notify }: Omit<Props, 'tou
                             {date(r)}
                             <button
                                 aria-label={`Fahrt vom ${date(r)} entfernen`}
-                                onClick={() => {
-                                    onChange([{ ...tour, rides: tour.rides.filter((_, k) => k !== i) }])
-                                    notify(`Fahrt vom ${date(r)} entfernt.`, {
-                                        label: 'Rückgängig',
-                                        run: () => onChange([tour]),
+                                onClick={async () => {
+                                    const removed = await onChange(tour.id, t => {
+                                        const at = t.rides.indexOf(r)
+                                        return { ...t, rides: t.rides.filter((_, k) => k !== at) }
                                     })
+                                    if (removed)
+                                        notify(`Fahrt vom ${date(r)} entfernt.`, {
+                                            label: 'Rückgängig',
+                                            run: () => addRide(r),
+                                        })
                                 }}
                             >
                                 <X size={14} />
@@ -305,7 +314,7 @@ function TourCard({ tour, onChange, onDelete, onOpen, notify }: Omit<Props, 'tou
                     className="ride-form"
                     onSubmit={async e => {
                         e.preventDefault()
-                        if (await onChange([{ ...tour, rides: [...tour.rides, day].sort() }])) setAsking(false)
+                        if (await addRide(day)) setAsking(false)
                     }}
                 >
                     <input

@@ -17,6 +17,8 @@ export interface Tour {
     route: Route
     /** dates (YYYY-MM-DD) on which the tour was ridden; empty = still planned */
     rides: string[]
+    /** when a day was last added to or removed from `rides` (ISO), so that a sync does not bring removed rides back */
+    rideChanges?: Record<string, string>
 }
 
 export const storedWays = (t: { ways?: WaysId; quiet?: boolean }): WaysId => t.ways ?? (t.quiet ? 'quiet' : 'any')
@@ -25,42 +27,91 @@ export const storedWays = (t: { ways?: WaysId; quiet?: boolean }): WaysId => t.w
 export const newId = () =>
     Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
 
-let opened: Promise<IDBDatabase> | undefined
-function database(): Promise<IDBDatabase> {
-    opened ??= new Promise((resolve, reject) => {
-        const request = indexedDB.open('bike-tour-planner', 1)
-        request.onupgradeneeded = () => request.result.createObjectStore('tours', { keyPath: 'id' })
-        request.onsuccess = () => resolve(request.result)
-        request.onerror = () => {
-            opened = undefined
-            reject(request.error)
-        }
-    })
-    return opened
+/** The signed-in account as the sync server last reported it; empty without one. */
+export function loadSyncUser(): string {
+    try {
+        return localStorage.getItem('sync-user') ?? ''
+    } catch {
+        return ''
+    }
 }
 
-/** Resolves once the transaction is committed, so a reported save is really on disk. */
-async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>[]): Promise<T[]> {
+export function saveSyncUser(user: string) {
+    try {
+        localStorage.setItem('sync-user', user)
+        if (!localStorage.getItem('first-sync-user')) localStorage.setItem('first-sync-user', user)
+    } catch {
+        // private mode or full storage
+    }
+}
+
+/** Everyone who signs in on this browser has their own tours; the first account keeps the original names. */
+function ownName(name: string): string {
+    const user = loadSyncUser()
+    return !user || user === localStorage.getItem('first-sync-user') ? name : `${name}:${user}`
+}
+
+const opened = new Map<string, Promise<IDBDatabase>>()
+function database(): Promise<IDBDatabase> {
+    const name = ownName('bike-tour-planner')
+    let db = opened.get(name)
+    if (!db) {
+        db = new Promise((resolve, reject) => {
+            const request = indexedDB.open(name, 1)
+            request.onupgradeneeded = () => request.result.createObjectStore('tours', { keyPath: 'id' })
+            request.onsuccess = () => resolve(request.result)
+            request.onerror = () => {
+                opened.delete(name)
+                reject(request.error)
+            }
+        })
+        opened.set(name, db)
+    }
+    return db
+}
+
+const newestFirst = (tours: Tour[]) => tours.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+
+export async function loadTours(): Promise<Tour[]> {
     const db = await database()
     return new Promise((resolve, reject) => {
-        const tx = db.transaction('tours', mode)
-        const requests = work(tx.objectStore('tours'))
-        tx.oncomplete = () => resolve(requests.map(r => r.result))
+        const request = db.transaction('tours').objectStore('tours').getAll()
+        request.onsuccess = () => resolve(newestFirst(request.result))
+        request.onerror = () => reject(request.error)
+    })
+}
+
+/**
+ * Turns the stored tours into the list that `change` returns, in one transaction, so that another tab cannot write in
+ * between. Resolves once it is committed, so a reported save is really on disk.
+ */
+export async function changeTours(change: (stored: Tour[]) => Tour[]): Promise<Tour[]> {
+    const db = await database()
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction('tours', 'readwrite')
+        const store = tx.objectStore('tours')
+        const all: IDBRequest<Tour[]> = store.getAll()
+        let next: Tour[] = []
+        all.onsuccess = () => {
+            const before = new Map(all.result.map(t => [t.id, t]))
+            next = change(all.result)
+            for (const t of next) {
+                if (before.get(t.id) !== t) store.put(t)
+                before.delete(t.id)
+            }
+            for (const id of before.keys()) store.delete(id)
+        }
+        tx.oncomplete = () => resolve(newestFirst(next))
         tx.onerror = tx.onabort = () => reject(tx.error)
     })
 }
 
-export async function loadTours(): Promise<Tour[]> {
-    const [tours] = await run<Tour[]>('readonly', s => [s.getAll()])
-    return tours.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-}
-
-export async function putTours(tours: Tour[]): Promise<void> {
-    await run('readwrite', s => tours.map(t => s.put(t)))
-}
-
-export async function deleteTour(id: string): Promise<void> {
-    await run('readwrite', s => [s.delete(id)])
+/** Stamps an edited tour and the days whose rides changed. */
+export function editTour(before: Tour, after: Tour, now = new Date().toISOString()): Tour {
+    const count = (t: Tour, day: string) => t.rides.filter(d => d === day).length
+    const days = [...before.rides, ...after.rides].filter(d => count(before, d) !== count(after, d))
+    const rideChanges = { ...after.rideChanges, ...Object.fromEntries(days.map(d => [d, now])) }
+    return { ...after, updatedAt: now, ...(days.length ? { rideChanges } : {}) }
 }
 
 export const toBackup = (tours: Tour[]) => JSON.stringify({ app: 'bike-tour-planner', version: 1, tours })
@@ -89,6 +140,11 @@ export function isTour(t: unknown): t is Tour {
         return false
     if (t.ways !== undefined && (typeof t.ways !== 'string' || !WAYS_SET.has(t.ways))) return false
     if (!Array.isArray(t.rides) || !t.rides.every(isDate)) return false
+    if (
+        t.rideChanges !== undefined &&
+        (!isRecord(t.rideChanges) || !Object.entries(t.rideChanges).flat().every(isDate))
+    )
+        return false
     if (!Array.isArray(t.strokes) || !t.strokes.every(s => Array.isArray(s) && s.every(isLonLat))) return false
     const route = t.route
     if (!isRecord(route)) return false
@@ -170,7 +226,7 @@ export function saveViewport(viewport: Viewport) {
 
 export function loadDeletedTours(): Record<string, string> {
     try {
-        const raw: unknown = JSON.parse(localStorage.getItem('deleted-tours') ?? '{}')
+        const raw: unknown = JSON.parse(localStorage.getItem(ownName('deleted-tours')) ?? '{}')
         if (!isRecord(raw)) return {}
         const out: Record<string, string> = {}
         for (const [k, v] of Object.entries(raw)) if (isDate(v)) out[k] = v
@@ -182,7 +238,7 @@ export function loadDeletedTours(): Record<string, string> {
 
 export function saveDeletedTours(deleted: Record<string, string>) {
     try {
-        localStorage.setItem('deleted-tours', JSON.stringify(deleted))
+        localStorage.setItem(ownName('deleted-tours'), JSON.stringify(deleted))
     } catch {
         // private mode or full storage
     }

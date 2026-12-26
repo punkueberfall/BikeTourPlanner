@@ -36,3 +36,19 @@ jobs:
       - name: Production build
         working-directory: web
         run: npm run build
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # a blank instead of nothing, which would mean the default list: no map tiles are needed here
+      TILES: ' '
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the images and wait until all containers are healthy
+        run: docker compose -f nas/docker-compose.yml up -d --build --wait --wait-timeout 180
+      - name: Reach the app and the sync server through nginx
+        run: curl -fsS http://localhost:8788/ | grep -q BikeTourPlanner && curl -fsS http://localhost:8788/api/health
+      - name: Container status and logs
+        if: failure()
+        run: docker compose -f nas/docker-compose.yml ps -a && docker compose -f nas/docker-compose.yml logs --tail 50
