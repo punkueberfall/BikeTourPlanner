@@ -18,7 +18,7 @@ USER node
 EXPOSE 8790
 CMD ["node", "sync.mjs"]
 
-FROM alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab AS brouter
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS brouter
 WORKDIR /brouter
 RUN wget -q https://github.com/abrensch/brouter/releases/download/v1.7.11/brouter-1.7.11.zip \
     && echo "d90c0849020d93bec4e0c194f5904b65b768db7a1af72cac3390d9cde7b2693e  brouter-1.7.11.zip" | sha256sum -c \
