@@ -60,8 +60,15 @@ export function metres(a: ArrayLike<number>, b: ArrayLike<number>): number {
     return Math.hypot((a[0] - b[0]) * Math.cos(((a[1] + b[1]) / 2) * RAD), a[1] - b[1]) * 111_320
 }
 
-/** Client-side request timeout above BRouter's default 20 s NAS limit, preventing hung sockets. */
-export const REQUEST_TIMEOUT_MS = 30_000
+/** Client-side request timeout allowing on-demand .rd5 tile downloads on NAS (BRouter aborts bad routes server-side at MAX_SECONDS). */
+export const REQUEST_TIMEOUT_MS = 90_000
+
+type TileListener = (tiles: string[]) => void
+const tileListeners = new Set<TileListener>()
+export function onTilesDownloaded(listener: TileListener): () => void {
+    tileListeners.add(listener)
+    return () => tileListeners.delete(listener)
+}
 
 const PAVED = new Set(['asphalt', 'paved', 'concrete', 'paving_stones', 'cobblestone', 'sett', 'metal'])
 const UNPAVED = new Set([
@@ -130,10 +137,20 @@ async function request(req: RouteRequest, points: Point2[], signal?: AbortSignal
         location.href = '/brouter/login'
         throw new RoutingError('Deine Anmeldung ist abgelaufen.', true)
     }
+    // disk full guard from NAS on-demand tile pipeline
+    if (response.status === 507) {
+        guard.clear()
+        throw new RoutingError('Auf dem Server ist nicht genug Speicherplatz für eine neue Kartenkachel.', false)
+    }
     // the proxy answers 5xx when BRouter is down
     if (response.status >= 500) {
         guard.clear()
         throw new RoutingError('Der Routing-Server ist nicht erreichbar.', true)
+    }
+    const downloaded = response.headers?.get('X-Downloaded-Tiles')
+    if (downloaded) {
+        const list = downloaded.split(',').map(s => s.trim()).filter(Boolean)
+        if (list.length) for (const fn of tileListeners) fn(list)
     }
     let text: string
     try {

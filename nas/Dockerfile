@@ -12,8 +12,8 @@ COPY --from=build /src/dist /usr/share/nginx/html
 
 FROM node:26-slim AS sync
 WORKDIR /app
-COPY nas/sync.mjs .
-RUN mkdir -p /data && chown node:node /data
+COPY nas/sync.mjs nas/tiles.mjs ./
+RUN mkdir -p /data /app/segments && chown node:node /data /app/segments
 USER node
 EXPOSE 8790
 CMD ["node", "sync.mjs"]

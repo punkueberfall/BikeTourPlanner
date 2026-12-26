@@ -2,6 +2,9 @@
 # Starts BRouter and loads the map tiles in $TILES that are not there yet.
 set -eu
 mkdir -p segments
+# Allow the non-root sync sidecar to write on-demand .rd5 tiles into the shared volume
+chmod a+rwx segments
+chmod a+r segments/*.rd5 2>/dev/null || true
 
 # BRouter finds new tiles while it runs, so nobody has to wait for all of them
 (

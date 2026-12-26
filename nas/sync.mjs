@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
+import { createTileManager } from './tiles.mjs'
 
 const MAX_BODY_BYTES = 20 * 1024 * 1024
 const TOMBSTONE_TTL_MS = 90 * 24 * 3600 * 1000
@@ -147,8 +148,17 @@ async function readBody(req) {
     return Buffer.concat(chunks).toString('utf8')
 }
 
-export function createSyncServer({ dataDir = process.env.DATA_DIR || '/data', token = process.env.SYNC_TOKEN || '' } = {}) {
+export function createSyncServer({
+    dataDir = process.env.DATA_DIR || '/data',
+    token = process.env.SYNC_TOKEN || '',
+    brouterUpstream = process.env.BROUTER_UPSTREAM || '',
+    segmentsDir = process.env.SEGMENTS_DIR || '',
+    tileBaseUrl = process.env.TILE_BASE_URL || 'https://brouter.de/brouter/segments4',
+    autoDownloadTiles = process.env.AUTO_DOWNLOAD_TILES !== 'false',
+    fetchImpl = globalThis.fetch,
+} = {}) {
     const file = join(dataDir, 'tours.json')
+    const tiles = createTileManager({ segmentsDir, tileBaseUrl, enabled: autoDownloadTiles, fetchImpl })
     let cached = null
     let etag = ''
     let queue = Promise.resolve()
@@ -201,8 +211,37 @@ export function createSyncServer({ dataDir = process.env.DATA_DIR || '/data', to
         if (url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) {
             return respond(res, 200, JSON.stringify({ ok: true }))
         }
+        if (url.pathname === '/brouter' && brouterUpstream) {
+            ;(async () => {
+                try {
+                    const body = req.method === 'POST' ? await readBody(req) : ''
+                    const result = await tiles.proxyBrouter({
+                        upstream: brouterUpstream,
+                        method: req.method ?? 'GET',
+                        headers: req.headers,
+                        body,
+                    })
+                    const extra = result.downloaded.length ? { 'X-Downloaded-Tiles': result.downloaded.join(',') } : {}
+                    res.writeHead(result.status, {
+                        'Content-Type': result.contentType,
+                        'Cache-Control': 'no-store',
+                        ...extra,
+                    })
+                    res.end(result.text)
+                } catch (e) {
+                    const status = e?.status === 413 ? 413 : 502
+                    res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' })
+                    res.end(status === 413 ? 'Payload too large' : 'BRouter upstream unavailable')
+                }
+            })()
+            return
+        }
         if (!tokenMatches(token, req.headers.authorization)) {
             return respond(res, 401, JSON.stringify({ error: 'Unauthorized' }))
+        }
+        if (url.pathname === '/api/tiles' && req.method === 'GET') {
+            tiles.listTiles().then(info => respond(res, 200, JSON.stringify(info)))
+            return
         }
         if (url.pathname === '/api/tours' && req.method === 'GET') {
             queue = queue.then(async () => {

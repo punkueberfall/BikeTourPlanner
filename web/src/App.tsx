@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExtern
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { km } from './lib/format'
 import { rideType } from './lib/rideTypes'
-import { serverReady } from './lib/routing'
+import { onTilesDownloaded, serverReady } from './lib/routing'
 import {
     deleteTour,
     loadDeletedTours,
@@ -196,6 +196,16 @@ export default function App() {
             document.removeEventListener('visibilitychange', onVisible)
         }
     }, [runSync])
+
+    useEffect(() => {
+        return onTilesDownloaded(tiles =>
+            notify(
+                tiles.length === 1
+                    ? `Neue Kartenkachel geladen (${tiles[0]}).`
+                    : `${tiles.length} neue Kartenkacheln geladen (${tiles.join(', ')}).`,
+            ),
+        )
+    }, [notify])
 
     useEffect(() => {
         const keep = (e: Event) => {

@@ -97,7 +97,7 @@ npm run dev
 2. Repository URL: `https://github.com/punkueberfall/BikeTourPlanner`, reference `refs/heads/main`, compose path `nas/docker-compose.yml`.
 3. **Deploy the stack.** Available on port **`8788`** (side by side with the `graphhopper` branch on `8787`).
 
-On first boot, `nas/routing.sh` downloads the configured `TILES` (1.5 GB default covering Western/Central Europe + Taiwan) into the persistent `tiles` volume in the background — each region works as soon as its tile finishes downloading. Update anytime via **Pull and redeploy** (tiles persist).
+On first boot, `nas/routing.sh` downloads the configured `TILES` (1.5 GB default covering Western/Central Europe + Taiwan) into the persistent `tiles` volume in the background — each region works as soon as its tile finishes downloading. When you plan a route in a region whose `.rd5` tile is not installed yet, the NAS pipeline (`nas/tiles.mjs`) **automatically downloads the missing 5×5° tile on demand** (streamed atomically via `.part` → `rename`, deduplicated across parallel requests, with 24 h ocean-404 cache and a 500 MB free-disk guard) and retries BRouter transparently. Update anytime via **Pull and redeploy** (tiles persist).
 
 Without Portainer:
 
@@ -117,7 +117,7 @@ Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbs
 
 ### Highlights
 
-- **Weltweite `.rd5`-Kacheln ohne Import:** Jede Kachel deckt 5×5° ab (benannt nach der Südwest-Ecke, z. B. `E15_N45` für die Steiermark). Neue Regionen einfach von [brouter.de/brouter/segments4/](https://brouter.de/brouter/segments4/) laden bzw. über `TILES` in Portainer eintragen — kein stundenlanger Import, kein Neustart nötig.
+- **Weltweite `.rd5`-Kacheln ohne Import (inkl. On-Demand-Download am NAS):** Jede Kachel deckt 5×5° ab (z. B. `E15_N45` für die Steiermark). Am NAS werden fehlende Kacheln beim ersten Routen in einer neuen Region **automatisch on-demand nachgeladen** (dedupliziert, atomar gestreamt, inkl. 500-MB-Speicherplatz-Schutz und Ozean-404-Cache) — kein Import, kein Neustart nötig.
 - **7 Fahrtypen & 5 Wege-Profile:** *Tour, Schnell, Hügelig, Gravel, Kriterium, Zeitfahren, Genuss* kombiniert mit *Viel befahrene Straßen meiden* (inkl. BRouter-Verkehrsschätzung), *Nur Nebenstraßen*, *So viel Radweg wie möglich* oder *Nur Radweg* (inkl. ehrlicher Prozentangabe).
 - **Selbst zeichnen oder tippen:** Freihand-Skizze per Maus, Stift oder Finger (zwei Finger verschieben/zoomen die Karte) oder exakte Wegpunkte. Ein einziger Regler steuert zwischen guten Straßen und genauer Linienfolge; Sackgassen-Abstecher werden automatisch abgeschnitten.
 - **Strecke finden:** Rundkurs, Hin & zurück oder Nur hin mit Unter- und Obergrenze für Länge und Höhenmeter; sucht in 12 Himmelsrichtungen (runde & schmale Schleifen), korrigiert die Distanz und liefert bis zu 4 abwechslungsreiche Vorschläge.
@@ -130,7 +130,7 @@ Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbs
 ```powershell
 cd web
 npm run typecheck         # TypeScript-Check
-npm test                  # 56 Unit-, Sync- & Architekturtests (Vitest)
+npm test                  # 58 Unit-, Sync-, Tile-Pipeline- & Architekturtests (Vitest)
 npm run build             # Produktions-Build + PWA Service Worker
 npm run test:live         # 19 Live-Routing-Tests gegen laufenden BRouter-Server
 npm run check             # Headless-Chrome-E2E: GPX, Undo, Offline, Install, Touch
@@ -174,6 +174,8 @@ BikeTourPlanner has **no built-in authentication** — it is designed for `local
 | Variable | Default | Purpose / Wirkung |
 | --- | --- | --- |
 | `TILES` | Western/Central EU + Taiwan | Space-separated 5×5° BRouter `.rd5` tile names auto-downloaded on NAS startup. |
+| `AUTO_DOWNLOAD_TILES` | `true` | Automatically download missing `.rd5` tiles on demand when routing in a new region on NAS. |
+| `MIN_FREE_DISK_MB` | `500` | Minimum free disk space required on the `tiles` volume before auto-downloading a new `.rd5` tile. |
 | `MAX_SECONDS` | `20` | Per-route BRouter time limit in seconds on the NAS (`routing/serve.ps1` uses `8 s` locally). |
 | `SYNC_TOKEN` | *(empty)* | Optional bearer token for `nas/sync.mjs` (`/api/tours/*`) if not behind Cloudflare Access. |
 | `BIKETOUR_PORT` | `8788` | Host HTTP port exposed by `biketourplanner-brouter-web` (nginx). |
