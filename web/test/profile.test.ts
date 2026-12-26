@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildProfile, findClimbs, rideTimes, speedAt } from '../src/lib/profile'
+import { buildProfile, findClimbs, minMax, rideTimes, speedAt } from '../src/lib/profile'
 import { line } from './helpers'
 
 const ramp = (from: number, to: number, n: number) =>
@@ -55,4 +55,20 @@ describe('riding time', () => {
 it('stretches the profile to the length the router reports', () => {
     const p = buildProfile(line([400, 410, 420, 430]), 303)
     expect(p.step * (p.elevation.length - 1)).toBeCloseTo(303)
+})
+
+it('handles 150k-point arrays without stack overflow and models headwind vs tailwind', () => {
+    const big = new Float64Array(150_000)
+    big[0] = -12
+    big[149_999] = 2850
+    expect(minMax(big)).toEqual([-12, 2850])
+
+    const flat = buildProfile(line(Array(40).fill(400)))
+    const rider = { ftp: 220, weight: 75 }
+    const calm = rideTimes(flat, rider, 0.7, 0.005).at(-1)!
+    // line() goes due East (90°); wind FROM 90° is pure headwind, FROM 270° is pure tailwind
+    const head = rideTimes(flat, rider, 0.7, 0.005, { speedMs: 6, fromDeg: 90, tempC: 15 }).at(-1)!
+    const tail = rideTimes(flat, rider, 0.7, 0.005, { speedMs: 6, fromDeg: 270, tempC: 15 }).at(-1)!
+    expect(head).toBeGreaterThan(calm * 1.1)
+    expect(tail).toBeLessThan(calm * 0.9)
 })

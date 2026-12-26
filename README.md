@@ -1,5 +1,6 @@
 # 🚴 BikeTourPlanner
 
+[![CI](https://github.com/punkueberfall/BikeTourPlanner/actions/workflows/ci.yml/badge.svg)](https://github.com/punkueberfall/BikeTourPlanner/actions/workflows/ci.yml)
 [![Routing: BRouter 1.7](https://img.shields.io/badge/Routing-BRouter%201.7-1f6feb.svg)](routing/profiles/ride.brf)
 [![Frontend: TypeScript + React](https://img.shields.io/badge/Frontend-TypeScript%20%2B%20React-3178c6.svg)](web/package.json)
 [![Region: Worldwide (.rd5)](https://img.shields.io/badge/Region-Worldwide%20(.rd5)-2e7d32.svg)](#-quick-start--self-hosting)
@@ -34,7 +35,8 @@
 - **Sketch-to-Route & Tap-to-Route:** Draw freehand with mouse, pen, or one finger (two fingers pan/zoom), or tap exact waypoints. Drag points to adjust, tap again to remove, and tune a single **fidelity slider** between good roads and hugging your line — BRouter automatically prunes dead-end detours (`correctMisplacedViaPoints`) and unreachable via points are skipped.
 - **Smart Route Discovery:** Generate **Loop**, **Out & Back**, or **One-Way** suggestions across 12 compass headings and round/narrow ellipse shapes, automatically length-corrected and ranked by distance, climbing, retraced overlap, and ride-type fit.
 - **7 Ride Types & 5 Way Preferences:** *Tour, Schnell, Hügelig, Gravel, Kriterium, Zeitfahren, Genuss* — each overrides cost factors on the single BRouter profile [`routing/profiles/ride.brf`](routing/profiles/ride.brf). Combine with way filters (*avoid busy roads* using road class + BRouter traffic estimates, *side roads only*, *max cycleway*, *cycleways only*) with honest percentage reporting.
-- **Elevation Panorama & Physics Time Model:** Interactive ridge panorama with numbered climbs (≥ 50 m gain, ≥ 3 % grade), live rider scrub synced to the map (incl. 3D Tilezen relief), and power-balance riding times from your **FTP** and **weight** (gravity, rolling resistance, aerodynamic drag).
+- **Elevation Panorama, Named Climbs & Live-Wind Physics:** Interactive ridge panorama with numbered climbs (≥ 50 m gain, ≥ 3 % grade), automatic pass/summit & destination naming via keyless Photon (cached in IndexedDB), live rider scrub synced to the map (incl. 3D Tilezen relief), and power-balance riding times from your **FTP**, **weight**, and optional **Open-Meteo live wind & temperature**.
+- **Place & Pass Search:** Keyless Photon place/pass search right in the planner to jump anywhere on the map or set a search start immediately.
 - **Tours, Statistics & Export:** Log rides, import recorded GPX tracks, compare year-to-date kilometres and elevation against last year, and export via GPX download, Web Share Sheet, or one-click handoff to **Komoot** and **Garmin Connect**.
 - **Offline-Ready PWA:** Saved tours, elevation profiles, statistics, and GPX export continue working without the routing server, and visited map/terrain tiles stay cached.
 
@@ -119,15 +121,17 @@ Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbs
 - **7 Fahrtypen & 5 Wege-Profile:** *Tour, Schnell, Hügelig, Gravel, Kriterium, Zeitfahren, Genuss* kombiniert mit *Viel befahrene Straßen meiden* (inkl. BRouter-Verkehrsschätzung), *Nur Nebenstraßen*, *So viel Radweg wie möglich* oder *Nur Radweg* (inkl. ehrlicher Prozentangabe).
 - **Selbst zeichnen oder tippen:** Freihand-Skizze per Maus, Stift oder Finger (zwei Finger verschieben/zoomen die Karte) oder exakte Wegpunkte. Ein einziger Regler steuert zwischen guten Straßen und genauer Linienfolge; Sackgassen-Abstecher werden automatisch abgeschnitten.
 - **Strecke finden:** Rundkurs, Hin & zurück oder Nur hin mit Unter- und Obergrenze für Länge und Höhenmeter; sucht in 12 Himmelsrichtungen (runde & schmale Schleifen), korrigiert die Distanz und liefert bis zu 4 abwechslungsreiche Vorschläge.
-- **Höhenpanorama & Anstiege:** Interaktives Bergpanorama mit nummerierten Anstiegen (≥ 50 Hm, ≥ 3 % Schnitt), abfahrbarem Fahrer-Marker und physikalischer Fahrzeitschätzung aus deiner **FTP** und deinem **Gewicht**.
+- **Höhenpanorama, Anstiegsnamen & Live-Wind:** Interaktives Bergpanorama mit nummerierten Anstiegen (≥ 50 Hm, ≥ 3 % Schnitt), automatischen Gipfel-/Pass- und Zielnamen (Photon, im Tour-Objekt gecached), abfahrbarem Fahrer-Marker und physikalischer Fahrzeitschätzung aus **FTP**, **Gewicht** und optionalem **Open-Meteo Live-Wind**.
+- **Ort- & Pass-Suche:** Kostenlose Ort-/Pass-Suche direkt im Planer zum schnellen Springen oder Start-Setzen weltweit.
 - **Touren, Statistik & Export:** Touren speichern, als gefahren markieren, GPX importieren, Jahresverlauf gegen das Vorjahr vergleichen, als GPX teilen oder direkt an **Komoot** und **Garmin Connect** übergeben.
 
 ### Tests & Checks lokal ausführen
 
 ```powershell
 cd web
-npm test                  # 38 Unit-Tests (Vitest)
-npm run build             # TypeScript-Check + Produktions-Build + PWA Service Worker
+npm run typecheck         # TypeScript-Check
+npm test                  # 52 Unit- & Architekturtests (Vitest)
+npm run build             # Produktions-Build + PWA Service Worker
 npm run test:live         # 19 Live-Routing-Tests gegen laufenden BRouter-Server
 npm run check             # Headless-Chrome-E2E: GPX, Undo, Offline, Install, Touch
 npm run screenshots       # Erzeugt docs/*.jpg neu (benötigt Server + Preview + Chrome)

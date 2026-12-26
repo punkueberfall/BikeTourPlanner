@@ -100,9 +100,42 @@ function climbCosts(search: Search): Costs[] {
 const HEADINGS = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330]
 /** roads are about this much longer than the straight line between waypoints */
 const DETOUR = 1.3
+/** Keep concurrent BRouter requests well below its 64-thread cap and friendly to a 1 GB NAS container. */
+export const MAX_CONCURRENCY = 6
+
+/** Runs tasks with bounded concurrency, preserving settled results and reporting progress. */
+export async function runPool<T>(
+    tasks: (() => Promise<T>)[],
+    limit: number,
+    signal?: AbortSignal,
+    onProgress?: (done: number, total: number) => void,
+): Promise<PromiseSettledResult<T>[]> {
+    const results: PromiseSettledResult<T>[] = new Array(tasks.length)
+    let next = 0
+    let done = 0
+    const worker = async () => {
+        while (next < tasks.length) {
+            if (signal?.aborted) return
+            const idx = next++
+            try {
+                results[idx] = { status: 'fulfilled', value: await tasks[idx]() }
+            } catch (reason) {
+                results[idx] = { status: 'rejected', reason }
+            }
+            done++
+            onProgress?.(done, tasks.length)
+        }
+    }
+    await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker))
+    return results.filter(Boolean)
+}
 
 /** Tries every direction, corrects each one towards the wanted length, and returns the best matches. Routes outside the limits only come when none fits. */
-export async function suggest(search: Search, signal?: AbortSignal): Promise<Suggestion[]> {
+export async function suggest(
+    search: Search,
+    signal?: AbortSignal,
+    onProgress?: (done: number, total: number) => void,
+): Promise<Suggestion[]> {
     const extraCosts = [...climbCosts(search), waysOf(search.ways).costs]
     const [min, max] = search.length
     // a wide range gets a shorter and a longer try in every direction
@@ -128,7 +161,9 @@ export async function suggest(search: Search, signal?: AbortSignal): Promise<Sug
     }
     // narrow loops can stay in a valley where round ones have to cross the hills
     const widths = search.shape === 'loop' ? [1, 0.3] : [1]
-    const results = await Promise.allSettled(targets.flatMap(t => widths.flatMap(w => HEADINGS.map(h => attempt(h, w, t)))))
+    const tasks = targets.flatMap(t => widths.flatMap(w => HEADINGS.map(h => () => attempt(h, w, t))))
+    onProgress?.(0, tasks.length)
+    const results = await runPool(tasks, MAX_CONCURRENCY, signal, onProgress)
     signal?.throwIfAborted()
     // a direction may lead out of the map; a server that is down fails all of them
     const offline = results.find(r => r.status === 'rejected' && r.reason instanceof RoutingError && r.reason.offline)

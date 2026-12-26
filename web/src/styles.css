@@ -71,6 +71,14 @@ select {
     font: inherit;
     color: inherit;
 }
+button,
+a,
+input,
+select,
+summary {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
 button {
     cursor: pointer;
 }
@@ -125,6 +133,14 @@ svg {
     font-weight: 500;
     text-decoration: none;
     white-space: nowrap;
+    transition: transform 150ms cubic-bezier(0.2, 0, 0, 1), background-color 150ms, border-color 150ms;
+}
+.button:active:not(:disabled),
+.tabs button:active:not(:disabled),
+.found button:active:not(:disabled),
+.map-tools button:active:not(:disabled),
+.hero-play:active:not(:disabled) {
+    transform: scale(0.985);
 }
 .button:hover:not(:disabled) {
     border-color: var(--ink-2);
@@ -313,8 +329,77 @@ input[type='range'] {
 .panel {
     grid-row: 1 / 3;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
     background: var(--pane);
     scrollbar-width: thin;
+}
+.sheet-scrim {
+    display: none;
+}
+.place-search {
+    position: relative;
+}
+.place-input {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 4px 0 12px;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--card);
+}
+.place-input:focus-within {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+}
+.place-input input {
+    flex: 1;
+    min-height: 40px;
+    padding: 0;
+    border: 0;
+    background: none;
+    outline: none;
+}
+.place-input svg {
+    color: var(--ink-2);
+}
+.place-results {
+    position: absolute;
+    z-index: 6;
+    inset: calc(100% + 4px) 0 auto;
+    display: grid;
+    overflow: hidden;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--card);
+    box-shadow: 0 8px 24px #0003;
+}
+.place-results li + li {
+    border-top: 1px solid var(--rule);
+}
+.place-results button {
+    width: 100%;
+    display: grid;
+    gap: 2px;
+    padding: 10px 12px;
+    border: 0;
+    background: none;
+    text-align: left;
+}
+.place-results button:hover {
+    background: color-mix(in oklab, var(--ink) 7%, transparent);
+}
+.place-results b {
+    font-weight: 600;
+}
+.place-results .dim {
+    font-size: 14px;
+}
+.place-empty {
+    padding: 10px 12px;
+    color: var(--ink-2);
 }
 .panel-body {
     display: grid;
@@ -455,6 +540,7 @@ input[type='range'] {
     display: grid;
     max-height: 268px;
     overflow-y: auto;
+    overscroll-behavior: contain;
     border-radius: 10px;
     background: var(--card);
     scrollbar-width: thin;
@@ -822,8 +908,8 @@ input[type='range'] {
     color: #0b2a33;
 }
 .maplibregl-ctrl-group button {
-    min-width: 36px;
-    min-height: 36px;
+    min-width: 44px;
+    min-height: 44px;
 }
 .maplibregl-ctrl-group,
 .maplibregl-ctrl-attrib {
@@ -907,6 +993,15 @@ input[type='range'] {
     font-size: 14px;
     font-weight: 600;
     fill: light-dark(#fff, #0b2a33);
+}
+.hero-badge text.hero-climb-name {
+    font-size: 13px;
+    font-weight: 600;
+    fill: var(--ink);
+    paint-order: stroke;
+    stroke: var(--sky);
+    stroke-width: 4px;
+    stroke-linejoin: round;
 }
 .hero-label {
     font-size: 14px;
@@ -1061,6 +1156,22 @@ input[type='range'] {
     gap: 16px;
     align-items: center;
     margin: 14px 0 4px;
+}
+.power-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin-top: 6px;
+}
+.deep .wind-toggle:not(.primary) {
+    background: #ffffff14;
+    border-color: #ffffff3d;
+    color: var(--on-deep);
+}
+.deep .wind-toggle:not(.primary):hover {
+    background: #ffffff26;
 }
 .power > label:first-child {
     font: 700 30px/1 var(--display);
@@ -1222,8 +1333,8 @@ input[type='range'] {
 .rides button {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    min-width: 40px;
+    min-height: 40px;
     border: 0;
     background: none;
 }
@@ -1547,12 +1658,20 @@ td:first-child {
         width: 100%;
     }
     /* the settings are a sheet: a bar at the bottom that opens over map and result */
+    .sheet-scrim {
+        display: block;
+        position: absolute;
+        z-index: 3;
+        inset: 0;
+        background: #0b2a3366;
+    }
     .panel {
         grid-row: auto;
         position: absolute;
         z-index: 4;
         inset: auto 0 0;
         max-height: 100%;
+        scrollbar-gutter: auto;
         border-radius: 14px 14px 0 0;
         box-shadow: 0 -2px 16px #0004;
     }

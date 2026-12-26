@@ -25,6 +25,27 @@ export interface Rider {
     weight: number
 }
 
+export interface WindConditions {
+    /** m/s */
+    speedMs: number
+    /** meteorological direction the wind blows FROM, degrees clockwise from North */
+    fromDeg: number
+    /** optional ambient temperature in °C for air density */
+    tempC?: number
+}
+
+/** Stack-safe minimum and maximum over arbitrarily large arrays (avoids Math.min(...arr) stack overflow). */
+export function minMax(values: ArrayLike<number>): [min: number, max: number] {
+    let min = Infinity
+    let max = -Infinity
+    for (let i = 0; i < values.length; i++) {
+        const v = values[i]
+        if (v < min) min = v
+        if (v > max) max = v
+    }
+    return [min, max]
+}
+
 /** `distance` is the router's length; its simplified geometry measures about 1 % less. */
 export function buildProfile(coords: Point3[], distance?: number): Profile {
     const cumulative = [0]
@@ -84,33 +105,57 @@ export function findClimbs({ step, elevation: e }: Profile): Climb[] {
 
 const GRAVITY = 9.81
 const BIKE_KG = 10
-const DRAG = 0.5 * 1.2 * 0.34
+const CDA = 0.34
+const RHO_STD = 1.2
 const DRIVETRAIN = 0.97
 /** m/s; nobody pedals down an unknown road faster than this on average */
 const MAX_SPEED = 13
+const RAD = Math.PI / 180
 
-/** Speed in m/s at which the power is used up by gravity, rolling and air resistance. */
-export function speedAt(power: number, grade: number, mass: number, crr: number): number {
+function airDensity(tempC?: number): number {
+    if (tempC === undefined || !Number.isFinite(tempC)) return RHO_STD
+    return RHO_STD * (293.15 / Math.max(230, tempC + 273.15))
+}
+
+/**
+ * Speed in m/s at which the power is used up by gravity, rolling and air resistance.
+ * `headwindMs` is positive for headwind and negative for tailwind.
+ */
+export function speedAt(power: number, grade: number, mass: number, crr: number, headwindMs = 0, tempC?: number): number {
     const slope = mass * GRAVITY * (grade + crr)
+    const drag = 0.5 * airDensity(tempC) * CDA
     let lo = 0.5
     let hi = 25
     for (let i = 0; i < 30; i++) {
         const v = (lo + hi) / 2
-        if ((slope + DRAG * v * v) * v < power * DRIVETRAIN) lo = v
+        const vAir = v + headwindMs
+        if ((slope + drag * vAir * Math.abs(vAir)) * v < power * DRIVETRAIN) lo = v
         else hi = v
     }
     return Math.min(lo, MAX_SPEED)
 }
 
+function segmentBearingDeg(a: [number, number], b: [number, number]): number {
+    const dx = (b[0] - a[0]) * Math.cos(((a[1] + b[1]) / 2) * RAD)
+    const dy = b[1] - a[1]
+    return ((Math.atan2(dx, dy) / RAD) + 360) % 360
+}
+
 /** Seconds since the start at every sample, without breaks. */
-export function rideTimes(profile: Profile, rider: Rider, effort: number, crr: number): number[] {
-    const { step, elevation: e } = profile
+export function rideTimes(profile: Profile, rider: Rider, effort: number, crr: number, wind?: WindConditions): number[] {
+    const { step, elevation: e, position } = profile
     const times = [0]
     for (let i = 1; i < e.length; i++) {
         const grade = step > 0 ? (e[i] - e[i - 1]) / step : 0
         // riders push uphill, cruise on the flat and coast downhill
         const share = grade > 0.015 ? effort : grade > -0.01 ? effort * 0.9 : effort * 0.4
-        times.push(times[i - 1] + step / speedAt(rider.ftp * share, grade, rider.weight + BIKE_KG, crr))
+        let headwindMs = 0
+        if (wind && wind.speedMs > 0) {
+            const bearing = segmentBearingDeg(position[i - 1], position[i])
+            // wind.fromDeg == bearing means pure headwind (+speedMs)
+            headwindMs = wind.speedMs * Math.cos((wind.fromDeg - bearing) * RAD)
+        }
+        times.push(times[i - 1] + step / speedAt(rider.ftp * share, grade, rider.weight + BIKE_KG, crr, headwindMs, wind?.tempC))
     }
     return times
 }

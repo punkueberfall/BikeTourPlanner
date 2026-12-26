@@ -44,7 +44,7 @@ export default defineConfig({
             workbox: {
                 globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
                 maximumFileSizeToCacheInBytes: 3_000_000,
-                navigateFallbackDenylist: [/^\/brouter/],
+                navigateFallbackDenylist: [/^\/brouter/, /^\/cdn-cgi\//],
                 runtimeCaching: [
                     {
                         // map style, tiles, glyphs and hillshade that were viewed once stay available offline

@@ -15,6 +15,7 @@ import { Hand, Mountain, Pencil } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Point2, Point3 } from '../lib/routing'
 import type { Stroke } from '../lib/sketch'
+import { loadViewport, saveViewport } from '../lib/store'
 
 setWorkerUrl(workerUrl)
 
@@ -30,6 +31,7 @@ interface Props {
     /** rider position while hovering the profile */
     rider: [number, number] | null
     fit: number
+    focus?: { point: Point2; seq: number } | null
     onStroke: (stroke: Stroke) => void
     onTap: (point: Point2) => void
     onRemovePoint: (index: number) => void
@@ -127,13 +129,14 @@ export default function MapView(props: Props) {
 
     useEffect(() => {
         let m: MapLibre
+        const saved = loadViewport()
         try {
             m = new MapLibre({
                 container: container.current!,
                 trackResize: false, // the observer below does it
                 style: STYLES[latest.current.dark ? 'dark' : 'light'],
-                center: GRAZ,
-                zoom: 11.5,
+                center: saved?.center ?? GRAZ,
+                zoom: saved?.zoom ?? 11.5,
                 maxPitch: 75,
                 attributionControl: { compact: true },
             })
@@ -180,7 +183,9 @@ export default function MapView(props: Props) {
         })
         m.on('moveend', () => {
             const c = m.getCenter()
-            latest.current.onCentre([c.lng, c.lat])
+            const center: Point2 = [c.lng, c.lat]
+            saveViewport({ center, zoom: m.getZoom() })
+            latest.current.onCentre(center)
         })
         const observer = new ResizeObserver(([entry]) => {
             const grown = entry.contentRect.height - m.getCanvas().clientHeight
@@ -235,6 +240,17 @@ export default function MapView(props: Props) {
             duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900,
         })
     }, [props.fit])
+
+    useEffect(() => {
+        const m = map.current
+        const focus = props.focus
+        if (!m || !focus) return
+        m.easeTo({
+            center: focus.point,
+            zoom: Math.max(m.getZoom(), 12.5),
+            duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700,
+        })
+    }, [props.focus])
 
     // start, finish, search start and rider
     const markers = useRef<Record<string, Marker>>({})

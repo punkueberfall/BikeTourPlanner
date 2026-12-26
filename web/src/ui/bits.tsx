@@ -2,6 +2,7 @@ import { Download, Share2 } from 'lucide-react'
 import { useMemo } from 'react'
 import { km, percent } from '../lib/format'
 import { toGpx } from '../lib/gpx'
+import { minMax } from '../lib/profile'
 import type { Point3, Route } from '../lib/routing'
 
 export type Notify = (text: string, action?: { label: string; run: () => void }) => void
@@ -101,8 +102,8 @@ export function MiniProfile({ coords, color }: { coords: Point3[]; color?: strin
     const path = useMemo(() => {
         const every = Math.max(1, Math.floor(coords.length / 80))
         const e = coords.filter((_, i) => i % every === 0).map(c => c[2])
-        const low = Math.min(...e)
-        const span = Math.max(200, Math.max(...e) - low)
+        const [low, high] = minMax(e)
+        const span = Math.max(200, high - low)
         return `M0 34L${e.map((v, i) => `${((i / Math.max(1, e.length - 1)) * 100).toFixed(1)} ${(28 - ((v - low) / span) * 26).toFixed(1)}`).join('L')}L100 34Z`
     }, [coords])
     return (
@@ -127,9 +128,18 @@ export function TrackShape(props: {
 }) {
     const { points, width, height, parts = [], rider } = props
     const project = useMemo(() => {
-        const lon = points.map(p => p[0])
-        const lat = points.map(p => p[1])
-        const [west, east, south, north] = [Math.min(...lon), Math.max(...lon), Math.min(...lat), Math.max(...lat)]
+        let west = Infinity
+        let east = -Infinity
+        let south = Infinity
+        let north = -Infinity
+        for (let i = 0; i < points.length; i++) {
+            const x = points[i][0]
+            const y = points[i][1]
+            if (x < west) west = x
+            if (x > east) east = x
+            if (y < south) south = y
+            if (y > north) north = y
+        }
         const shrink = Math.cos((((south + north) / 2) * Math.PI) / 180)
         const pad = Math.min(width, height) * 0.12
         const scale = Math.min(

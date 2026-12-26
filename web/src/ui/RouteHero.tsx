@@ -1,9 +1,10 @@
 import { Pause, Play } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { buildProfile, findClimbs, rideTimes, type Climb, type Profile, type Rider } from '../lib/profile'
-import { rideType } from '../lib/rideTypes'
-import type { Route } from '../lib/routing'
 import { dec, duration, int, km } from '../lib/format'
+import { placeKey } from '../lib/places'
+import { buildProfile, findClimbs, minMax, rideTimes, type Climb, type Profile, type Rider, type WindConditions } from '../lib/profile'
+import { rideType } from '../lib/rideTypes'
+import { metres, type Route } from '../lib/routing'
 
 export interface Analysis {
     profile: Profile
@@ -12,7 +13,7 @@ export interface Analysis {
     times: number[]
 }
 
-export function useAnalysis(route: Route | null, typeId: string, rider: Rider): Analysis | null {
+export function useAnalysis(route: Route | null, typeId: string, rider: Rider, wind?: WindConditions): Analysis | null {
     const terrain = useMemo(() => {
         if (!route) return null
         const profile = buildProfile(route.coords, route.distance)
@@ -21,8 +22,8 @@ export function useAnalysis(route: Route | null, typeId: string, rider: Rider): 
     return useMemo(() => {
         if (!terrain) return null
         const type = rideType(typeId)
-        return { ...terrain, times: rideTimes(terrain.profile, rider, type.effort, type.crr) }
-    }, [terrain, typeId, rider.ftp, rider.weight])
+        return { ...terrain, times: rideTimes(terrain.profile, rider, type.effort, type.crr, wind) }
+    }, [terrain, typeId, rider.ftp, rider.weight, wind?.speedMs, wind?.fromDeg, wind?.tempC])
 }
 
 export function useWidth<T extends HTMLElement>() {
@@ -50,10 +51,14 @@ interface Props {
     height: number
     position: number | null
     onPosition: (index: number | null) => void
+    /** optional map of rounded "lon,lat" -> climb summit / destination name */
+    placeNames?: Record<string, string>
 }
 
+const MAJOR_CLIMB_GAIN_M = 120
+
 /** The elevation profile as a mountain panorama: the route is the road on the ridge, a rider marks the position. */
-export default function RouteHero({ analysis, typeId, height, position, onPosition }: Props) {
+export default function RouteHero({ analysis, typeId, height, position, onPosition, placeNames }: Props) {
     const [box, width] = useWidth<HTMLDivElement>()
     const { profile, climbs, times } = analysis
     const { elevation: e, step } = profile
@@ -61,8 +66,7 @@ export default function RouteHero({ analysis, typeId, height, position, onPositi
     const [playing, setPlaying] = useState(false)
 
     const scene = useMemo(() => {
-        const low = Math.min(...e)
-        const top = Math.max(...e)
+        const [low, top] = minMax(e)
         // a flat route should look flat, so at least 250 m fill the height
         const span = Math.max(250, top - low)
         const pad = width < 600 ? 14 : 28
@@ -126,13 +130,48 @@ export default function RouteHero({ analysis, typeId, height, position, onPositi
     const at = Math.min(position ?? 0, last)
     const { x, y } = scene
     const grade = gradeAt(profile, at)
-    const readout = [`km ${dec((at * step) / 1000)}`, `${int(e[at])} m`, `${dec(grade)} %`, `nach ${duration(times[at])}`]
+    const activeClimb = climbs.find(c => at >= c.from && at <= c.to)
+    const activeClimbName = activeClimb && placeNames ? placeNames[placeKey(profile.position[activeClimb.to])] : undefined
+    const readout = [
+        activeClimbName,
+        `km ${dec((at * step) / 1000)}`,
+        `${int(e[at])} m`,
+        `${dec(grade)} %`,
+        `nach ${duration(times[at])}`,
+    ].filter((v): v is string => !!v)
+
     const angle = Math.max(
         -32,
         Math.min(32, (Math.atan2(y(e[Math.min(last, at + 3)]) - y(e[Math.max(0, at - 3)]), x(Math.min(last, at + 3)) - x(Math.max(0, at - 3))) * 180) / Math.PI),
     )
     const small = height < 200
     const [day, night] = rideType(typeId).sky
+
+    // Only label major climbs on the tall panorama, skipping overlapping labels to keep the sky uncluttered
+    const climbLabels = useMemo(() => {
+        if (small || !placeNames || width <= 0) return new Map<number, string>()
+        const maxGain = climbs.reduce((m, c) => Math.max(m, c.gain), 0)
+        const threshold = maxGain >= MAJOR_CLIMB_GAIN_M ? MAJOR_CLIMB_GAIN_M : Math.max(80, maxGain)
+        const ranked = climbs
+            .map((c, i) => ({ c, i, name: placeNames[placeKey(profile.position[c.to])] ?? '' }))
+            .filter(item => item.name && item.c.gain >= threshold)
+            .sort((a, b) => b.c.gain - a.c.gain)
+        const placed: number[] = []
+        const labels = new Map<number, string>()
+        for (const item of ranked) {
+            const cx = x(item.c.to)
+            if (cx < scene.left + 44 || cx > width - scene.pad - 44) continue
+            if (placed.some(px => Math.abs(px - cx) < 110)) continue
+            placed.push(cx)
+            labels.set(item.i, item.name)
+        }
+        return labels
+    }, [small, placeNames, width, climbs, profile.position, x, scene.left, scene.pad])
+
+    const startPos = profile.position[0]
+    const endPos = profile.position[last]
+    const endName =
+        placeNames && startPos && endPos && metres(startPos, endPos) > 400 ? placeNames[placeKey(endPos)] : undefined
 
     return (
         <div
@@ -176,12 +215,21 @@ export default function RouteHero({ analysis, typeId, height, position, onPositi
                             d={`M${e.slice(c.from, c.to + 1).map((v, k) => `${x(c.from + k).toFixed(1)} ${y(v).toFixed(1)}`).join('L')}`}
                         />
                     ))}
-                    {climbs.map((c, i) => (
-                        <g key={c.from} className="hero-badge" transform={`translate(${x(c.to)} ${y(e[c.to]) - 20})`}>
-                            <circle r="11" />
-                            <text y="5">{i + 1}</text>
-                        </g>
-                    ))}
+                    {climbs.map((c, i) => {
+                        const label = climbLabels.get(i)
+                        const cy = y(e[c.to]) - 20
+                        return (
+                            <g key={c.from} className="hero-badge" transform={`translate(${x(c.to)} ${cy})`}>
+                                {label && (
+                                    <text className="hero-climb-name" y={cy > 48 ? -18 : 26}>
+                                        {label}
+                                    </text>
+                                )}
+                                <circle r="11" />
+                                <text y="5">{i + 1}</text>
+                            </g>
+                        )
+                    })}
                     {!climbs.length && Math.abs(x(scene.peak) - x(at)) > 60 && (
                         <text className="hero-peak" x={Math.min(width - 40, Math.max(40, x(scene.peak)))} y={y(scene.top) - 12}>
                             {int(scene.top)} m
@@ -191,7 +239,7 @@ export default function RouteHero({ analysis, typeId, height, position, onPositi
                         Start {int(e[0])} m
                     </text>
                     <text className="hero-label" x={width - scene.pad} y={height - 10} textAnchor="end">
-                        {km(last * step)}
+                        {endName ? `${endName} · ${km(last * step)}` : km(last * step)}
                     </text>
                     {position !== null && (
                         <line className="hero-line" x1={x(at)} x2={x(at)} y1={y(e[at])} y2={height - 28} />

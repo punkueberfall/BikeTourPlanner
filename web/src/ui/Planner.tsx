@@ -1,15 +1,34 @@
-import { ArrowLeftRight, ChevronDown, ChevronUp, LocateFixed, MapPin, Mountain, Redo2, RefreshCw, Repeat, Save, Share, Search as SearchIcon, Trash2, Undo2, X } from 'lucide-react'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import {
+    ArrowLeftRight,
+    Check,
+    ChevronDown,
+    ChevronUp,
+    LocateFixed,
+    MapPin,
+    Mountain,
+    Redo2,
+    RefreshCw,
+    Repeat,
+    Save,
+    Search as SearchIcon,
+    Share,
+    Trash2,
+    Undo2,
+} from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { compass, duration, hm, int, km, percent } from '../lib/format'
+import type { PlaceResult } from '../lib/places'
 import { buildProfile, rideTimes } from '../lib/profile'
-import { RIDE_TYPES, rideType, WAYS, type RideType, type RouteFacts, type WaysId } from '../lib/rideTypes'
-import { metres, RoutingError, type Point2, type Stop } from '../lib/routing'
-import { isFreehand, type Stroke } from '../lib/sketch'
-import type { Settings } from '../lib/store'
+import { RIDE_TYPES, rideType, WAYS, type RideType, type WaysId } from '../lib/rideTypes'
+import { RoutingError, type Point2 } from '../lib/routing'
+import { isFreehand } from '../lib/sketch'
+import { loadViewport, type Settings } from '../lib/store'
 import { fits, suggest, type Range, type Search, type Shape, type Suggestion } from '../lib/suggest'
 import type { Planner as PlannerApi } from '../usePlanner'
 import { ExportButtons, MiniProfile, type Notify } from './bits'
+import { Fidelity, PlaceSearch, PointList, RangeField, Ridge, RIDGES, WaysNote } from './planner/Controls'
 import RouteHero, { useAnalysis } from './RouteHero'
+import { useMediaQuery } from './useMediaQuery'
 
 const MapView = lazy(() => import('./MapView'))
 
@@ -33,11 +52,12 @@ interface Props {
     planner: PlannerApi
     settings: Settings
     dark: boolean
+    isSaved: boolean
     onSave: () => void
     notify: Notify
 }
 
-export default function Planner({ planner, settings, dark, onSave, notify }: Props) {
+export default function Planner({ planner, settings, dark, isSaved, onSave, notify }: Props) {
     const { state } = planner
     const type = rideType(state.typeId)
     const [tab, setTab] = useState<'draw' | 'find'>('draw')
@@ -45,6 +65,7 @@ export default function Planner({ planner, settings, dark, onSave, notify }: Pro
     const [sheet, setSheet] = useState(false)
     const [position, setPosition] = useState<number | null>(null)
     const analysis = useAnalysis(state.route, state.typeId, settings)
+    const mobile = useMediaQuery('(max-width: 799px)')
 
     const [start, setStart] = useState<Point2 | null>(null)
     const [shape, setShape] = useState<Shape>('loop')
@@ -53,16 +74,29 @@ export default function Planner({ planner, settings, dark, onSave, notify }: Pro
     const [found, setFound] = useState<{ list: Suggestion[]; search: Search } | null>(null)
     const [selected, setSelected] = useState<number | null>(null)
     const [searching, setSearching] = useState(false)
+    const [progress, setProgress] = useState<[number, number] | null>(null)
     const [searchError, setSearchError] = useState('')
-    const centre = useRef<Point2>([15.4395, 47.0707])
+    const [focus, setFocus] = useState<{ point: Point2; seq: number } | null>(null)
+    const centre = useRef<Point2>(loadViewport()?.center ?? [15.4395, 47.0707])
     const search = useRef<AbortController>(undefined)
 
     useEffect(() => setPosition(null), [state.route])
     useEffect(() => () => search.current?.abort(), [])
 
+    // Escape closes the mobile settings sheet
+    useEffect(() => {
+        if (!sheet) return
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setSheet(false)
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    }, [sheet])
+
     const forget = () => {
         search.current?.abort()
         setSearching(false)
+        setProgress(null)
         setFound(null)
         setSelected(null)
         setSearchError('')
@@ -88,7 +122,7 @@ export default function Planner({ planner, settings, dark, onSave, notify }: Pro
         search.current = controller
         const wanted: Search = { start: from, typeId: state.typeId, shape, length, ascend, ways: state.ways }
         try {
-            const result = await suggest(wanted, controller.signal)
+            const result = await suggest(wanted, controller.signal, (done, total) => setProgress([done, total]))
             setFound({ list: result, search: wanted })
             if (result.length) choose(result, 0)
         } catch (e) {
@@ -96,6 +130,7 @@ export default function Planner({ planner, settings, dark, onSave, notify }: Pro
             setSearchError(e instanceof RoutingError ? e.message : 'Die Suche ist fehlgeschlagen.')
         }
         setSearching(false)
+        setProgress(null)
     }
 
     const choose = (list: Suggestion[], index: number) => {
@@ -113,10 +148,22 @@ export default function Planner({ planner, settings, dark, onSave, notify }: Pro
         navigator.geolocation.getCurrentPosition(
             p => {
                 forget()
-                setStart([p.coords.longitude, p.coords.latitude])
+                const pt: Point2 = [p.coords.longitude, p.coords.latitude]
+                setStart(pt)
+                setFocus(f => ({ point: pt, seq: (f?.seq ?? 0) + 1 }))
             },
             () => notify('Dein Standort ist nicht verfügbar. Tippe den Start auf der Karte an.'),
         )
+
+    const getBias = useCallback(() => centre.current, [])
+    const pickPlace = (place: PlaceResult) => {
+        setFocus(f => ({ point: place.point, seq: (f?.seq ?? 0) + 1 }))
+        if (tab === 'find') {
+            forget()
+            setStart(place.point)
+        }
+        if (mobile) setSheet(false)
+    }
 
     const maxAscend = ascendLimit(length)
     const suggestions = found?.list
@@ -126,8 +173,16 @@ export default function Planner({ planner, settings, dark, onSave, notify }: Pro
     const open = !freehand && state.strokes.length > 1 && (first[0] !== last![0] || first[1] !== last![1])
     const alternatives = useAlternatives(tab === 'find' ? suggestions : undefined)
 
+    // Memoize suggestion durations so 60 fps elevation panorama hovers do not recompute physics
+    const suggestionSeconds = useMemo(
+        () =>
+            suggestions?.map(s => rideTimes(buildProfile(s.route.coords, s.route.distance), settings, type.effort, type.crr).at(-1)!) ?? [],
+        [suggestions, settings.ftp, settings.weight, type.effort, type.crr],
+    )
+
     return (
         <main className="planner">
+            {sheet && <div className="sheet-scrim" aria-hidden="true" onClick={() => setSheet(false)} />}
             <aside className={`panel ${sheet ? 'open' : ''}`} style={{ '--sky': `light-dark(${type.sky[0]}, ${type.sky[1]})` } as React.CSSProperties}>
                 <button className="sheet-bar" aria-expanded={sheet} onClick={() => setSheet(!sheet)}>
                     <span>
@@ -136,138 +191,142 @@ export default function Planner({ planner, settings, dark, onSave, notify }: Pro
                     {sheet ? <ChevronDown size={22} /> : <ChevronUp size={22} />}
                 </button>
                 <div className="panel-body">
-                <div className="tabs" role="group" aria-label="Art der Planung">
-                    <button aria-pressed={tab === 'draw'} onClick={() => setTab('draw')}>
-                        Selbst zeichnen
-                    </button>
-                    <button aria-pressed={tab === 'find'} onClick={() => setTab('find')}>
-                        Strecke finden
-                    </button>
-                </div>
-                <fieldset className="types">
-                    <legend>Was fährst du?</legend>
-                    <div>
-                        {RIDE_TYPES.map(t => (
-                            <label key={t.id} style={{ '--sky': `light-dark(${t.sky[0]}, ${t.sky[1]})` } as React.CSSProperties}>
-                                <input
-                                    type="radio"
-                                    name="type"
-                                    checked={t.id === state.typeId}
-                                    onChange={() => changeType(t.id)}
-                                />
-                                <span>
-                                    <Ridge heights={RIDGES[t.id]} />
-                                    {t.name}
-                                </span>
-                            </label>
-                        ))}
+                    <div className="tabs" role="group" aria-label="Art der Planung">
+                        <button aria-pressed={tab === 'draw'} onClick={() => setTab('draw')}>
+                            Selbst zeichnen
+                        </button>
+                        <button aria-pressed={tab === 'find'} onClick={() => setTab('find')}>
+                            Strecke finden
+                        </button>
                     </div>
-                    <p className="dim">{type.hint}.</p>
-                </fieldset>
-                <label className="ways">
-                    Welche Wege?
-                    <select
-                        value={state.ways}
-                        onChange={e => {
-                            forget()
-                            planner.setWays(e.target.value as WaysId)
-                        }}
-                    >
-                        {WAYS.map(w => (
-                            <option key={w.id} value={w.id}>
-                                {w.name}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-                {state.route?.facts && <WaysNote facts={state.route.facts} ways={state.ways} />}
-
-
-
-                {tab === 'draw' ? (
-                    <section className="block">
-                        {freehand && <Fidelity value={state.fidelity} onChange={planner.setFidelity} />}
-                        {!!state.strokes.length && (
-                            <p className="dim">
-                                {freehand
-                                    ? 'Tippe auf einen Punkt oder das Ende einer Linie, um sie zu entfernen.'
-                                    : 'Punkt antippen, um ihn zu entfernen. Ziehen, um ihn zu verschieben.'}
-                            </p>
-                        )}
-                        <PointList strokes={state.strokes} stops={state.route?.stops} onRemove={remove} />
-                    </section>
-                ) : (
-                    <section className="block">
-                        <div className="start-row">
-                            <MapPin size={20} />
-                            <p>{start ? 'Start ist gesetzt. Tippe auf die Karte, um ihn zu verschieben.' : 'Start ist die Kartenmitte. Tippe auf die Karte, um ihn zu setzen.'}</p>
-                            <button className="icon" onClick={locate} title="Mein Standort" aria-label="Mein Standort als Start">
-                                <LocateFixed size={20} />
-                            </button>
-                        </div>
-                        <div className="tabs" role="group" aria-label="Form der Strecke">
-                            {SHAPES.map(s => (
-                                <button key={s.id} aria-pressed={shape === s.id} onClick={() => setShape(s.id)}>
-                                    {s.name}
-                                </button>
+                    <PlaceSearch bias={getBias} onPick={pickPlace} />
+                    <fieldset className="types">
+                        <legend>Was fährst du?</legend>
+                        <div>
+                            {RIDE_TYPES.map(t => (
+                                <label key={t.id} style={{ '--sky': `light-dark(${t.sky[0]}, ${t.sky[1]})` } as React.CSSProperties}>
+                                    <input
+                                        type="radio"
+                                        name="type"
+                                        checked={t.id === state.typeId}
+                                        onChange={() => changeType(t.id)}
+                                    />
+                                    <span>
+                                        <Ridge heights={RIDGES[t.id]} />
+                                        {t.name}
+                                    </span>
+                                </label>
                             ))}
                         </div>
-                        <RangeField
-                            label={type.id === 'crit' ? 'Länge pro Runde' : 'Länge'}
-                            text={`${length.map(v => v.toLocaleString('de-AT')).join(' bis ')} km`}
-                            {...type.length}
-                            value={length}
-                            onChange={next => {
-                                setLength(next)
-                                const limit = ascendLimit(next)
-                                setAscend(([lo, hi]) => [Math.min(lo, limit - 50), hi >= limit ? Infinity : hi])
+                        <p className="dim">{type.hint}.</p>
+                    </fieldset>
+                    <label className="ways">
+                        Welche Wege?
+                        <select
+                            value={state.ways}
+                            onChange={e => {
+                                forget()
+                                planner.setWays(e.target.value as WaysId)
                             }}
-                        />
-                        <RangeField
-                            label="Höhenmeter"
-                            text={ascendText(ascend)}
-                            min={0}
-                            max={maxAscend}
-                            step={maxAscend > 400 ? 50 : 10}
-                            value={[ascend[0], Math.min(ascend[1], maxAscend)]}
-                            onChange={([lo, hi]) => setAscend([lo, hi >= maxAscend ? Infinity : hi])}
-                        />
-                        <button className="button primary wide" onClick={find} disabled={searching}>
-                            <SearchIcon size={18} /> {searching ? 'Suche in alle Richtungen …' : 'Strecken suchen'}
-                        </button>
-                        <div role="status">
-                            {searchError && <p className="error">{searchError}</p>}
-                            {suggestions && !suggestions.length && (
-                                <p className="error">Ab hier passt nichts zu deiner Länge. Ändere sie oder verschiebe den Start.</p>
+                        >
+                            {WAYS.map(w => (
+                                <option key={w.id} value={w.id}>
+                                    {w.name}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    {state.route?.facts && <WaysNote facts={state.route.facts} ways={state.ways} />}
+
+                    {tab === 'draw' ? (
+                        <section className="block">
+                            {freehand && <Fidelity value={state.fidelity} onChange={planner.setFidelity} />}
+                            {!!state.strokes.length && (
+                                <p className="dim">
+                                    {freehand
+                                        ? 'Tippe auf einen Punkt oder das Ende einer Linie, um sie zu entfernen.'
+                                        : 'Punkt antippen, um ihn zu entfernen. Ziehen, um ihn zu verschieben.'}
+                                </p>
                             )}
-                            {missed && (
-                                <p className="error">In deinen Grenzen habe ich ab hier nichts gefunden. Das kommt am nächsten:</p>
-                            )}
-                        </div>
-                        {!!suggestions?.length && (
-                            <ol className="found">
-                                {suggestions.map((s, i) => (
-                                    <li key={s.heading}>
-                                        <button aria-pressed={selected === i} onClick={() => {
-                                                choose(suggestions, i)
-                                                setSheet(false)
-                                            }}>
-                                            <MiniProfile coords={s.route.coords} />
-                                            <b>Richtung {compass(s.heading)}</b>
-                                            <span>
-                                                {km(s.route.distance)}, {hm(s.route.ascend)},{' '}
-                                                {duration(rideTimes(buildProfile(s.route.coords, s.route.distance), settings, type.effort, type.crr).at(-1)!)}
-                                            </span>
-                                            <span className="dim">{reason(s, type.id, state.ways)}</span>
-                                        </button>
-                                    </li>
+                            <PointList strokes={state.strokes} stops={state.route?.stops} onRemove={remove} />
+                        </section>
+                    ) : (
+                        <section className="block">
+                            <div className="start-row">
+                                <MapPin size={20} />
+                                <p>{start ? 'Start ist gesetzt. Tippe auf die Karte, um ihn zu verschieben.' : 'Start ist die Kartenmitte. Tippe auf die Karte, um ihn zu setzen.'}</p>
+                                <button className="icon" onClick={locate} title="Mein Standort" aria-label="Mein Standort als Start">
+                                    <LocateFixed size={20} />
+                                </button>
+                            </div>
+                            <div className="tabs" role="group" aria-label="Form der Strecke">
+                                {SHAPES.map(s => (
+                                    <button key={s.id} aria-pressed={shape === s.id} onClick={() => setShape(s.id)}>
+                                        {s.name}
+                                    </button>
                                 ))}
-                            </ol>
-                        )}
-                    </section>
-                )}
-
-
+                            </div>
+                            <RangeField
+                                label={type.id === 'crit' ? 'Länge pro Runde' : 'Länge'}
+                                text={`${length.map(v => v.toLocaleString('de-AT')).join(' bis ')} km`}
+                                {...type.length}
+                                value={length}
+                                onChange={next => {
+                                    setLength(next)
+                                    const limit = ascendLimit(next)
+                                    setAscend(([lo, hi]) => [Math.min(lo, limit - 50), hi >= limit ? Infinity : hi])
+                                }}
+                            />
+                            <RangeField
+                                label="Höhenmeter"
+                                text={ascendText(ascend)}
+                                min={0}
+                                max={maxAscend}
+                                step={maxAscend > 400 ? 50 : 10}
+                                value={[ascend[0], Math.min(ascend[1], maxAscend)]}
+                                onChange={([lo, hi]) => setAscend([lo, hi >= maxAscend ? Infinity : hi])}
+                            />
+                            <button className="button primary wide" onClick={find} disabled={searching}>
+                                <SearchIcon size={18} />{' '}
+                                {searching
+                                    ? progress && progress[1] > 0
+                                        ? `Suche … ${progress[0]}/${progress[1]}`
+                                        : 'Suche in alle Richtungen …'
+                                    : 'Strecken suchen'}
+                            </button>
+                            <div role="status">
+                                {searchError && <p className="error">{searchError}</p>}
+                                {suggestions && !suggestions.length && (
+                                    <p className="error">Ab hier passt nichts zu deiner Länge. Ändere sie oder verschiebe den Start.</p>
+                                )}
+                                {missed && (
+                                    <p className="error">In deinen Grenzen habe ich ab hier nichts gefunden. Das kommt am nächsten:</p>
+                                )}
+                            </div>
+                            {!!suggestions?.length && (
+                                <ol className="found">
+                                    {suggestions.map((s, i) => (
+                                        <li key={s.heading}>
+                                            <button
+                                                aria-pressed={selected === i}
+                                                onClick={() => {
+                                                    choose(suggestions, i)
+                                                    setSheet(false)
+                                                }}
+                                            >
+                                                <MiniProfile coords={s.route.coords} />
+                                                <b>Richtung {compass(s.heading)}</b>
+                                                <span>
+                                                    {km(s.route.distance)}, {hm(s.route.ascend)}, {duration(suggestionSeconds[i] ?? 0)}
+                                                </span>
+                                                <span className="dim">{reason(s, type.id, state.ways)}</span>
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ol>
+                            )}
+                        </section>
+                    )}
                 </div>
             </aside>
 
@@ -283,6 +342,7 @@ export default function Planner({ planner, settings, dark, onSave, notify }: Pro
                         start={tab === 'find' ? start : null}
                         rider={position !== null && analysis ? analysis.profile.position[position] : null}
                         fit={state.fit}
+                        focus={focus}
                         onStroke={planner.addStroke}
                         onRemovePoint={remove}
                         onMovePoint={planner.movePoint}
@@ -333,16 +393,17 @@ export default function Planner({ planner, settings, dark, onSave, notify }: Pro
                         </button>
                     </div>
                 )}
-                {state.routing && <div className="working" role="status" aria-label="Strecke wird berechnet" />}
+                {(state.routing || searching) && <div className="working" role="status" aria-label="Strecke wird berechnet" />}
             </div>
             {state.route && analysis && (
                 <section className={`dock result ${state.routing ? 'stale' : ''}`} aria-label="Ergebnis" aria-busy={state.routing}>
                     <RouteHero
                         analysis={analysis}
                         typeId={state.typeId}
-                        height={window.innerWidth < 800 ? 104 : 156}
+                        height={mobile ? 104 : 156}
                         position={position}
                         onPosition={setPosition}
+                        placeNames={state.route.placeNames}
                     />
                     <div className="dock-bar">
                         <dl className="figures">
@@ -386,7 +447,7 @@ export default function Planner({ planner, settings, dark, onSave, notify }: Pro
                                 onChange={e => planner.setName(e.target.value)}
                             />
                             <button className="button primary" disabled={state.routing}>
-                                <Save size={18} /> Speichern
+                                {isSaved ? <Check size={18} /> : <Save size={18} />} {isSaved ? 'Gespeichert' : 'Speichern'}
                             </button>
                             <a className="button" href="#/strecke" title="Streckenprofil und Anstiege">
                                 <Mountain size={18} /> <span>Profil</span>
@@ -442,155 +503,7 @@ function reason({ route }: Suggestion, typeId: string, ways: WaysId): string {
     }
 }
 
-/** Heights that show what each ride type feels like, 0..10. */
-const RIDGES: Record<string, number[]> = {
-    tour: [2, 4, 3, 6, 4, 5, 2],
-    schnell: [2, 3, 3, 4, 4, 3, 3],
-    huegelig: [1, 8, 3, 10, 4, 9, 2],
-    gravel: [2, 5, 4, 7, 6, 8, 4],
-    crit: [3, 3, 4, 3, 3, 4, 3],
-    tt: [2, 2, 2, 2, 2, 2, 2],
-    genuss: [3, 4, 5, 5, 4, 3, 3],
-}
-
-function Ridge({ heights }: { heights: number[] }) {
-    const x = (i: number) => (i / (heights.length - 1)) * 80
-    const y = (h: number) => 32 - h * 2.4
-    // curves through the middle of each pair, so the ridge has no corners
-    const road =
-        `M0 ${y(heights[0])}` +
-        heights
-            .slice(0, -1)
-            .map((h, i) => `Q${x(i)} ${y(h)} ${(x(i) + x(i + 1)) / 2} ${(y(h) + y(heights[i + 1])) / 2}`)
-            .join('') +
-        `L80 ${y(heights[heights.length - 1])}`
-    return (
-        <svg viewBox="0 0 80 36" preserveAspectRatio="none" aria-hidden="true">
-            <path d={`${road}V36H0Z`} />
-            <path className="ridge-road" d={road} />
-        </svg>
-    )
-}
-
 function ascendText([min, max]: Range): string {
     if (max === Infinity) return min ? `ab ${hm(min)}` : 'egal'
     return min ? `${int(min)} bis ${hm(max)}` : `bis ${hm(max)}`
-}
-
-interface RangeFieldProps {
-    label: string
-    text: string
-    min: number
-    max: number
-    step: number
-    value: Range
-    onChange: (value: Range) => void
-}
-
-/** One slider with a lower and an upper limit, at least one step apart. */
-function RangeField({ label, text, min, max, step, value: [from, to], onChange }: RangeFieldProps) {
-    const share = (v: number) => (v - min) / (max - min)
-    const input = { type: 'range', min, max, step }
-    return (
-        <div className="range" role="group" aria-label={label}>
-            <span>
-                {label}
-                <output>{text}</output>
-            </span>
-            <div className="dual" style={{ '--from': share(from), '--to': share(to) } as React.CSSProperties}>
-                <input
-                    {...input}
-                    aria-label={`${label} mindestens`}
-                    value={from}
-                    onChange={e => onChange([Math.min(Number(e.target.value), to - step), to])}
-                />
-                <input
-                    {...input}
-                    aria-label={`${label} höchstens`}
-                    value={to}
-                    onChange={e => onChange([from, Math.max(Number(e.target.value), from + step)])}
-                />
-            </div>
-        </div>
-    )
-}
-
-/** Everything the user has set on the map, in riding order. The numbers match the map. */
-function PointList({ strokes, stops, onRemove }: { strokes: Stroke[]; stops?: Stop[]; onRemove: (index: number) => void }) {
-    if (!strokes.length) return null
-    const last = strokes.length - 1
-    return (
-        <ol className="points" aria-label="Gewählte Punkte">
-            {strokes.map((stroke, i) => {
-                const [p] = stroke
-                const same = (s?: Stop) => s?.point[0] === p[0] && s.point[1] === p[1]
-                // while a new route is on its way the order may differ, but the street names still hold
-                const stop = same(stops?.[i]) ? stops![i] : undefined
-                const line = stroke.length > 1
-                const role = i === 0 ? 'Start' : i === last ? 'Ziel' : `Punkt ${i + 1}`
-                const name = line ? 'Gezogene Linie' : (stop ?? stops?.find(same))?.name || role
-                const length = stroke.reduce((sum, q, k) => sum + (k ? metres(stroke[k - 1], q) : 0), 0)
-                return (
-                    <li key={i}>
-                        <i className={i === 0 ? 'first' : i === last ? 'last' : ''}>{i + 1}</i>
-                        <span>
-                            <b>{name}</b>
-                            <span className="dim">
-                                {[name === role ? '' : role, line ? km(length) : stop && i ? `bei ${km(stop.at)}` : ''].filter(Boolean).join(', ')}
-                            </span>
-                        </span>
-                        <button className="icon" onClick={() => onRemove(i)} aria-label={`${role} entfernen: ${name}`} title="Entfernen">
-                            <X size={18} />
-                        </button>
-                    </li>
-                )
-            })}
-        </ol>
-    )
-}
-
-/** "Only" is not possible everywhere; says so instead of pretending. */
-function WaysNote({ facts: { cycleway, main, busy }, ways }: { facts: RouteFacts; ways: WaysId }) {
-    const text =
-        ways === 'bikeonly' && cycleway !== undefined && cycleway < 0.995
-            ? `Durchgehend Radweg gibt es hier nicht: ${percent(cycleway)} sind es, der Rest führt möglichst über Nebenstraßen.`
-            : ways === 'side' && main !== undefined && main >= 0.005
-              ? `Ganz ohne größere Straße geht es hier nicht: ${percent(main)} bleiben.`
-              : `${percent(busy)} auf Landes- und Bundesstraßen.`
-    return <p className="dim ways-note">{text}</p>
-}
-
-/** The core idea made visible: your scribble stays, the route bends from the good road towards it. */
-function Fidelity({ value, onChange }: { value: number; onChange: (value: number) => void }) {
-    const n = 40
-    const t = value / 100
-    const at = (k: number, closeness: number) => {
-        const s = k / n
-        const drawn = 30 + Math.sin(s * 9.5) * 11 + Math.sin(s * 23) * 5
-        const road = 30 + Math.sin(s * 3.1 + 0.4) * 9
-        return `${(8 + s * 284).toFixed(1)} ${(road + (drawn - road) * closeness).toFixed(1)}`
-    }
-    const path = (closeness: number) => `M${Array.from({ length: n + 1 }, (_, k) => at(k, closeness)).join('L')}`
-    return (
-        <label className="fidelity">
-            <span className="sr">Wie genau soll die Strecke deiner Linie folgen?</span>
-            <svg viewBox="0 0 300 60" aria-hidden="true">
-                <path className="fidelity-sketch" d={path(1)} />
-                <path className="fidelity-case" d={path(t * 0.94)} />
-                <path className="fidelity-route" d={path(t * 0.94)} />
-            </svg>
-            <input
-                type="range"
-                min={0}
-                max={100}
-                value={value}
-                onChange={e => onChange(Number(e.target.value))}
-                aria-valuetext={`${value} Prozent`}
-            />
-            <span className="ends" aria-hidden="true">
-                <span>gute Straßen</span>
-                <span>meine Linie</span>
-            </span>
-        </label>
-    )
 }

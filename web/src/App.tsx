@@ -176,6 +176,14 @@ export default function App() {
 
     const tour = hash.startsWith('#/tour/') ? tours?.find(t => t.id === hash.slice(7)) : undefined
     const plan = planner.state
+    const existingPlanTour = plan.tourId ? tours?.find(t => t.id === plan.tourId) : undefined
+    const isPlanSaved =
+        !!existingPlanTour &&
+        !!plan.route &&
+        existingPlanTour.route === plan.route &&
+        existingPlanTour.name === plan.name &&
+        existingPlanTour.typeId === plan.typeId &&
+        (existingPlanTour.ways ?? (existingPlanTour.quiet ? 'quiet' : 'any')) === plan.ways
     const theme = THEMES[settings.theme]
     const current = hash.startsWith('#/tour/') ? '#/touren' : hash === '#/strecke' ? '#/' : hash
 
@@ -199,6 +207,9 @@ export default function App() {
                 settings={settings}
                 onSettings={changeSettings}
                 onEdit={() => open(tour)}
+                onPlaceNames={placeNames => {
+                    store([{ ...tour, route: { ...tour.route, placeNames } }])
+                }}
                 notify={notify}
             />
         )
@@ -211,6 +222,7 @@ export default function App() {
                 back="#/"
                 settings={settings}
                 onSettings={changeSettings}
+                onPlaceNames={planner.setPlaceNames}
                 notify={notify}
             />
         )
@@ -264,7 +276,7 @@ export default function App() {
             </header>
             {/* the planner stays mounted: rebuilding the map on every visit would be slow */}
             <div className="planner-keep" hidden={!planning}>
-                <Planner planner={planner} settings={settings} dark={dark} onSave={savePlan} notify={notify} />
+                <Planner planner={planner} settings={settings} dark={dark} isSaved={isPlanSaved} onSave={savePlan} notify={notify} />
             </div>
             {page}
             <div className="toasts" role="status">

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { metres } from '../src/lib/routing'
 import type { WaysId } from '../src/lib/rideTypes'
-import { fits, pickDiverse, retraced, score, shapePoints, suggest, type Search, type Suggestion } from '../src/lib/suggest'
+import { fits, MAX_CONCURRENCY, pickDiverse, retraced, runPool, score, shapePoints, suggest, type Search, type Suggestion } from '../src/lib/suggest'
 import { line, route } from './helpers'
 
 const search: Search = { start: [15.44, 47.07], typeId: 'tour', shape: 'loop', length: [45, 55], ascend: [400, 600], ways: 'any' }
@@ -76,4 +76,21 @@ it('corrects the length of a direction, but gives up on one that is far too long
     const directions = await calls(50)
     expect(await calls(70)).toBe(directions * 3)
     expect(await calls(150)).toBe(directions)
+})
+
+it('bounds concurrent routing requests and reports incremental progress', async () => {
+    let active = 0
+    let peak = 0
+    const ticks: [number, number][] = []
+    const tasks = Array.from({ length: 24 }, (_, i) => async () => {
+        active++
+        peak = Math.max(peak, active)
+        await new Promise(r => setTimeout(r, 2))
+        active--
+        return i
+    })
+    const results = await runPool(tasks, MAX_CONCURRENCY, undefined, (done, total) => ticks.push([done, total]))
+    expect(results).toHaveLength(24)
+    expect(peak).toBeLessThanOrEqual(MAX_CONCURRENCY)
+    expect(ticks.at(-1)).toEqual([24, 24])
 })

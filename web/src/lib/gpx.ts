@@ -21,6 +21,27 @@ export interface ImportedTrack {
     route: Route
 }
 
+function parseFinite(raw: string | null | undefined): number {
+    if (raw == null || raw.trim() === '') return NaN
+    const n = Number(raw)
+    return Number.isFinite(n) ? n : NaN
+}
+
+function findTrackDate(doc: Document, points: Element[]): string | null {
+    for (const p of points) {
+        const raw = p.getElementsByTagName('time')[0]?.textContent?.trim()
+        if (!raw) continue
+        const t = new Date(raw)
+        if (!Number.isNaN(t.getTime())) return localDate(t)
+    }
+    const meta = doc.getElementsByTagName('metadata')[0]?.getElementsByTagName('time')[0]?.textContent?.trim()
+    if (meta) {
+        const t = new Date(meta)
+        if (!Number.isNaN(t.getTime())) return localDate(t)
+    }
+    return null
+}
+
 export function fromGpx(xml: string, fallbackName: string): ImportedTrack {
     const doc = new DOMParser().parseFromString(xml, 'application/xml')
     if (doc.getElementsByTagName('parsererror').length) throw new Error('Das ist keine gültige GPX-Datei.')
@@ -28,20 +49,19 @@ export function fromGpx(xml: string, fallbackName: string): ImportedTrack {
     if (!points.length) points = Array.from(doc.getElementsByTagName('rtept'))
     const coords: Point3[] = []
     for (const p of points) {
-        const lon = Number(p.getAttribute('lon') ?? NaN)
-        const lat = Number(p.getAttribute('lat') ?? NaN)
-        const ele = Number(p.getElementsByTagName('ele')[0]?.textContent ?? NaN)
+        const lon = parseFinite(p.getAttribute('lon'))
+        const lat = parseFinite(p.getAttribute('lat'))
+        const ele = parseFinite(p.getElementsByTagName('ele')[0]?.textContent)
         if (Math.abs(lon) <= 180 && Math.abs(lat) <= 90)
             coords.push([lon, lat, Number.isFinite(ele) ? ele : (coords[coords.length - 1]?.[2] ?? 0)])
     }
     if (coords.length < 2) throw new Error('In der GPX-Datei steht keine Strecke.')
-    const time = new Date(points[0].getElementsByTagName('time')[0]?.textContent ?? '')
     let distance = 0
     for (let i = 1; i < coords.length; i++) distance += metres(coords[i - 1], coords[i])
     const track = Array.from(doc.getElementsByTagName('trk'))[0] ?? doc
     return {
         name: track.getElementsByTagName('name')[0]?.textContent?.trim().slice(0, 80) || fallbackName,
-        date: Number.isNaN(time.getTime()) ? null : localDate(time),
+        date: findTrackDate(doc, points),
         route: { coords, distance, ...climbing(coords), surface: {}, facts: null },
     }
 }

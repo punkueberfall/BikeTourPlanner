@@ -1,6 +1,6 @@
 # 🚴 BikeTourPlanner — Roadmap & Release History
 
-> **Open-source, self-hosted cycling route planner (AGPL-3.0)** · Local BRouter 1.7.11 routing (worldwide `.rd5` tiles), sketch-to-route & discovery search, interactive elevation panorama, FTP climb physics, tour library & yearly statistics.
+> **Open-source, self-hosted cycling route planner (AGPL-3.0)** · Local BRouter 1.7.11 routing (worldwide `.rd5` tiles), sketch-to-route & discovery search, interactive elevation panorama with named climbs, FTP + live-wind physics, tour library & yearly statistics.
 
 ---
 
@@ -20,6 +20,14 @@
 - **BRouter Engine Migration (`0a44457`):** Replaced GraphHopper with **BRouter 1.7.11** + single tunable profile (`routing/profiles/ride.brf`) using worldwide 5×5° `.rd5` tiles with zero graph import; removed `@turf/buffer` / `@turf/jsts`, cutting main JS bundle from 582 kB to **294.8 kB**.
 - **Water & Timeout Resilience (`77e5836`):** Added 8 s local / 20 s NAS per-route time limits, skipped retrying timed-out searches, and dropped lake-detour directions exceeding 2× target length.
 - **Direct Portainer NAS Build (`6ea365a`–`9667dec`):** Added multi-stage `nas/Dockerfile` (with SHA-256 verification for BRouter), automatic `.rd5` tile bootstrapping (`nas/routing.sh`), and strict `location = /brouter` proxy isolation in `nas/nginx.conf`.
+- **Promoted to `main` (`b38ecaa`):** Merged `brouter` onto `main` while preserving GraphHopper 11 on the `graphhopper` branch.
+
+### v1.2 — Architecture Hardening, Usability Polish & Cycling Features (2026-12-26)
+- **Performance & Routing Resilience ([#1](https://github.com/punkueberfall/BikeTourPlanner/issues/1), [#2](https://github.com/punkueberfall/BikeTourPlanner/issues/2)):** Memoized suggestion riding times in `Planner.tsx`, bounded `suggest()` concurrency (`MAX_CONCURRENCY = 6`) with live search progress (`done/total`), and added a 30 s client-side `AbortSignal` timeout in `routing.ts`.
+- **GPX Safety & Viewport Persistence ([#3](https://github.com/punkueberfall/BikeTourPlanner/issues/3), [#4](https://github.com/punkueberfall/BikeTourPlanner/issues/4)):** Replaced argument-spread `Math.min/max` with stack-safe `minMax()` (verified at 150k points), guarded empty `lat=""`/`lon=""`/`<ele/>` attributes, added delayed/`<metadata>` timestamp scanning, and persisted map viewport (`center`/`zoom`) in `localStorage`.
+- **NAS Security, CF Access & CI Guardrails ([#5](https://github.com/punkueberfall/BikeTourPlanner/issues/5), [#6](https://github.com/punkueberfall/BikeTourPlanner/issues/6)):** Added nginx security headers, `limit_req`, `client_max_body_size`, Docker healthchecks, `/^\/cdn-cgi\//` SW `navigateFallbackDenylist`, `.github/workflows/ci.yml`, `architecture.test.ts` (zero React in `lib/`, zero circular imports), and strict `parseBackup` validation (52 unit tests passing).
+- **Resilience & Usability Polish ([#7](https://github.com/punkueberfall/BikeTourPlanner/issues/7), [#8](https://github.com/punkueberfall/BikeTourPlanner/issues/8), [#9](https://github.com/punkueberfall/BikeTourPlanner/issues/9)):** Added React `ErrorBoundary`, debounced draft persistence + capped 50-step undo history, extracted `ui/planner/Controls.tsx`, added `touch-action: manipulation`, ≥ 40–44 px touch targets, scroll containment (`overscroll-behavior: contain`, `scrollbar-gutter: stable`), tactile press feedback, reactive `useMediaQuery` for `RouteHero`, mobile bottom-sheet scrim + `Escape` dismiss, controlled weight input, and saved/unsaved state indicator.
+- **Named Climbs, Place Search & Live-Wind Physics ([#11](https://github.com/punkueberfall/BikeTourPlanner/issues/11), [#10](https://github.com/punkueberfall/BikeTourPlanner/issues/10)):** Keyless Photon pass/summit & destination naming (cached in `route.placeNames` & shown on major climbs in `RouteHero` + full climb list in `RouteDetail`), keyless Photon place/pass search in Planner, and opt-in Open-Meteo headwind/tailwind + temperature adjustment in `RouteDetail`.
 
 ---
 
@@ -27,17 +35,7 @@
 
 | Priority | Issue | Category | Milestone Scope |
 | :---: | :---: | --- | --- |
-| **Next** | [#1](https://github.com/punkueberfall/BikeTourPlanner/issues/1) | `performance`, `architecture` | **Memoize Suggestion Durations & Tighten Chunk Limit:** Stop recomputing `buildProfile` + `rideTimes` on every 60 fps elevation hover in `Planner.tsx`. |
-| **Next** | [#2](https://github.com/punkueberfall/BikeTourPlanner/issues/2) | `performance`, `architecture` | **Bounded Concurrency & Timeouts in Route Discovery:** Replace unbounded 48-way `Promise.allSettled` burst in `suggest.ts` (near BRouter's 64-thread kill limit) with a concurrency pool, client timeouts, and progress reporting. |
-| **Next** | [#3](https://github.com/punkueberfall/BikeTourPlanner/issues/3) | `bug`, `architecture` | **GPX Parser & Large-Track Safety:** Fix `Math.min/max(...coords)` stack overflow on long 1 Hz GPX files, reject empty `lat=""`/`lon=""` Null-Island points, and scan beyond `points[0]` for `<time>`. |
-| **Next** | [#4](https://github.com/punkueberfall/BikeTourPlanner/issues/4) | `bug`, `architecture` | **Persist Map Viewport & Geolocation Fallback:** Remember last map `center`/`zoom` in `localStorage` instead of always opening on hardcoded Graz for worldwide BRouter tiles. |
-| **Next** | [#5](https://github.com/punkueberfall/BikeTourPlanner/issues/5) | `architecture`, `security` | **NAS Nginx, Cloudflare Access & Docker Hardening:** Add security headers + rate limiting on `/brouter`, add `/^\/cdn-cgi\//` to SW `navigateFallbackDenylist`, and add Docker healthchecks. |
-| **Next** | [#6](https://github.com/punkueberfall/BikeTourPlanner/issues/6) | `architecture` | **CI Pipeline & Architecture Guardrails:** Add `.github/workflows/ci.yml`, ESLint/Prettier checks, `architecture.test.ts` enforcing React-free `lib/`, and strict `parseBackup` validation. |
-| **Planned** | [#11](https://github.com/punkueberfall/BikeTourPlanner/issues/11) | `bike-feature`, `ui-ux`, `roadmap` | **Climb & Destination Names in Elevation Profile:** Offline OSM pass/saddle index (`mountain_pass=yes`, `natural=saddle`) + cached keyless Photon reverse geocoding for major climbs & destination in `RouteHero` and `RouteDetail`. |
-| **Planned** | [#8](https://github.com/punkueberfall/BikeTourPlanner/issues/8) | `ui-ux`, `accessibility` | **Touch Ergonomics, Scroll Containment & Micro-Interactions:** `touch-action: manipulation`, ≥ 44 px touch targets, `overscroll-behavior: contain`, `scrollbar-gutter: stable`, and tactile button press states. |
-| **Planned** | [#9](https://github.com/punkueberfall/BikeTourPlanner/issues/9) | `ui-ux`, `bug` | **Mobile Sheet & Responsive Hero Polish:** Reactive `RouteHero` resize hook, bottom-sheet scrim/Escape dismiss, controlled weight input, and unsaved-edit indicator. |
-| **Planned** | [#7](https://github.com/punkueberfall/BikeTourPlanner/issues/7) | `architecture`, `roadmap` | **Resilience & Modularization:** React Error Boundary, debounced draft persistence + bounded undo history, decomposing `Planner.tsx` (596 LOC) and `styles.css` (1,630 LOC). |
-| **Planned** | [#10](https://github.com/punkueberfall/BikeTourPlanner/issues/10) | `bike-feature`, `roadmap` | **Place Search, Wind-Aware Riding Time & Optional Self-Hosted Sync:** Keyless Photon/Nominatim search, opt-in Open-Meteo wind/temperature adjustment, and lightweight NAS tour sync. |
+| **Planned** | [#10](https://github.com/punkueberfall/BikeTourPlanner/issues/10) | `bike-feature`, `roadmap` | **Optional Self-Hosted NAS Tour Sync:** Lightweight opt-in sync sidecar behind nginx + Cloudflare Access so saved tours stay synced between desktop and phone without manual JSON backups. |
 
 ---
 

@@ -1,5 +1,5 @@
 import type { WaysId } from './rideTypes'
-import type { Route } from './routing'
+import type { Point2, Route } from './routing'
 import type { Stroke } from './sketch'
 
 export interface Tour {
@@ -62,38 +62,52 @@ export async function deleteTour(id: string): Promise<void> {
 
 export const toBackup = (tours: Tour[]) => JSON.stringify({ app: 'bike-tour-planner', version: 1, tours })
 
+const WAYS_SET = new Set<string>(['any', 'quiet', 'side', 'bike', 'bikeonly'])
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
-const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d\d-\d\d/.test(v)
+const isNonNeg = (v: unknown): v is number => isNumber(v) && v >= 0
+const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d-\d\d/.test(v)
+const isLonLat = (p: unknown): p is Point2 =>
+    Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90
 
-function isTour(t: any): t is Tour {
-    return (
-        !!t &&
-        typeof t.id === 'string' &&
-        typeof t.name === 'string' &&
-        isDate(t.createdAt) &&
-        typeof t.typeId === 'string' &&
-        isNumber(t.fidelity) &&
-        Array.isArray(t.rides) &&
-        t.rides.every(isDate) &&
-        Array.isArray(t.strokes) &&
-        t.strokes.every((s: any) => Array.isArray(s) && s.every((p: any) => isNumber(p?.[0]) && isNumber(p?.[1]))) &&
-        [t.route?.distance, t.route?.ascend, t.route?.descend].every(isNumber) &&
-        !!t.route.surface &&
-        typeof t.route.surface === 'object' &&
-        Array.isArray(t.route.coords) &&
-        t.route.coords.length > 1 &&
-        t.route.coords.every((c: any) => isNumber(c?.[0]) && isNumber(c?.[1]) && isNumber(c?.[2]))
+function isTour(t: unknown): t is Tour {
+    if (!isRecord(t)) return false
+    if (
+        typeof t.id !== 'string' ||
+        !t.id.length ||
+        typeof t.name !== 'string' ||
+        !isDate(t.createdAt) ||
+        typeof t.typeId !== 'string' ||
+        !isNumber(t.fidelity) ||
+        t.fidelity < 0 ||
+        t.fidelity > 100
     )
+        return false
+    if (t.ways !== undefined && (typeof t.ways !== 'string' || !WAYS_SET.has(t.ways))) return false
+    if (!Array.isArray(t.rides) || !t.rides.every(isDate)) return false
+    if (!Array.isArray(t.strokes) || !t.strokes.every(s => Array.isArray(s) && s.every(isLonLat))) return false
+    const route = t.route
+    if (!isRecord(route)) return false
+    if (!isNonNeg(route.distance) || !isNonNeg(route.ascend) || !isNonNeg(route.descend)) return false
+    if (!isRecord(route.surface)) return false
+    if (!Array.isArray(route.coords) || route.coords.length < 2) return false
+    if (!route.coords.every(c => isLonLat(c) && isNumber((c as unknown[])[2]))) return false
+    if (
+        route.placeNames !== undefined &&
+        (!isRecord(route.placeNames) || !Object.values(route.placeNames).every(v => typeof v === 'string'))
+    )
+        return false
+    return true
 }
 
 export function parseBackup(json: string): Tour[] {
-    let data: any
+    let data: unknown
     try {
         data = JSON.parse(json)
     } catch {
         throw new Error('Die Datei ist kein gültiges Backup.')
     }
-    if (data?.app !== 'bike-tour-planner' || !Array.isArray(data.tours) || !data.tours.every(isTour))
+    if (!isRecord(data) || data.app !== 'bike-tour-planner' || !Array.isArray(data.tours) || !data.tours.every(isTour))
         throw new Error('Die Datei ist kein gültiges Backup.')
     return data.tours
 }
@@ -108,7 +122,11 @@ const DEFAULTS: Settings = { theme: 'auto', ftp: 200, weight: 75 }
 
 export function loadSettings(): Settings {
     try {
-        return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('settings') ?? '{}') }
+        const raw = JSON.parse(localStorage.getItem('settings') ?? '{}')
+        const theme = raw.theme === 'light' || raw.theme === 'dark' || raw.theme === 'auto' ? raw.theme : DEFAULTS.theme
+        const ftp = isNumber(raw.ftp) && raw.ftp >= 80 && raw.ftp <= 500 ? raw.ftp : DEFAULTS.ftp
+        const weight = isNumber(raw.weight) && raw.weight >= 40 && raw.weight <= 160 ? raw.weight : DEFAULTS.weight
+        return { theme, ftp, weight }
     } catch {
         return DEFAULTS
     }
@@ -119,5 +137,29 @@ export function saveSettings(settings: Settings) {
         localStorage.setItem('settings', JSON.stringify(settings))
     } catch {
         // private mode or full storage: the settings still apply until the page is closed
+    }
+}
+
+export interface Viewport {
+    center: Point2
+    zoom: number
+}
+
+export function loadViewport(): Viewport | null {
+    try {
+        const raw: unknown = JSON.parse(localStorage.getItem('viewport') ?? 'null')
+        if (!isRecord(raw) || !isLonLat(raw.center) || !isNumber(raw.zoom) || raw.zoom < 1 || raw.zoom > 20) return null
+        return { center: raw.center, zoom: raw.zoom }
+    } catch {
+        return null
+    }
+}
+
+export function saveViewport(viewport: Viewport) {
+    if (!isLonLat(viewport.center) || !isNumber(viewport.zoom) || viewport.zoom < 1 || viewport.zoom > 20) return
+    try {
+        localStorage.setItem('viewport', JSON.stringify(viewport))
+    } catch {
+        // private mode or full storage
     }
 }

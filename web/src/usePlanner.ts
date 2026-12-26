@@ -28,6 +28,8 @@ export interface PlannerState extends Plan {
 }
 
 const EMPTY: Plan = { strokes: [], fidelity: 55, ways: 'any', typeId: 'tour', name: '', tourId: null }
+const MAX_UNDO = 50
+const DRAFT_DEBOUNCE_MS = 250
 
 function loadDraft(): Plan & { route: Route | null } {
     try {
@@ -44,6 +46,20 @@ export function trackToStroke(coords: Point3[]): Stroke {
     return line.geometry.coordinates as Point2[]
 }
 
+function writeDraft(s: PlannerState) {
+    const { strokes, fidelity, ways, typeId, name, tourId, routing, error } = s
+    // while routing or after an error the route does not belong to the strokes
+    const route = routing || error ? null : s.route
+    try {
+        localStorage.setItem('draft', JSON.stringify({ strokes, fidelity, ways, typeId, name, tourId, route }))
+    } catch {
+        // the draft is a convenience; saved tours live in IndexedDB
+    }
+}
+
+const pushHistory = (past: Stroke[][], entry: Stroke[]) =>
+    past.length >= MAX_UNDO ? [...past.slice(past.length - MAX_UNDO + 1), entry] : [...past, entry]
+
 export function usePlanner() {
     const [state, setState] = useState<PlannerState>(() => ({
         ...loadDraft(),
@@ -57,19 +73,22 @@ export function usePlanner() {
     const latest = useRef(state)
     const running = useRef<AbortController>(undefined)
     const timer = useRef(0)
+    const draftTimer = useRef(0)
 
-    const apply = useCallback((patch: Partial<PlannerState>) => {
-        latest.current = { ...latest.current, ...patch }
-        setState(latest.current)
-        const { strokes, fidelity, ways, typeId, name, tourId, routing, error } = latest.current
-        // while routing or after an error the route does not belong to the strokes
-        const route = routing || error ? null : latest.current.route
-        try {
-            localStorage.setItem('draft', JSON.stringify({ strokes, fidelity, ways, typeId, name, tourId, route }))
-        } catch {
-            // the draft is a convenience; saved tours live in IndexedDB
-        }
+    const scheduleDraft = useCallback((immediate = false) => {
+        window.clearTimeout(draftTimer.current)
+        if (immediate) writeDraft(latest.current)
+        else draftTimer.current = window.setTimeout(() => writeDraft(latest.current), DRAFT_DEBOUNCE_MS)
     }, [])
+
+    const apply = useCallback(
+        (patch: Partial<PlannerState>, immediateDraft = false) => {
+            latest.current = { ...latest.current, ...patch }
+            setState(latest.current)
+            scheduleDraft(immediateDraft)
+        },
+        [scheduleDraft],
+    )
 
     const compute = useCallback(
         (delay = 0, fit = false) => {
@@ -77,7 +96,7 @@ export function usePlanner() {
             running.current?.abort()
             const { strokes, fidelity, ways, typeId } = latest.current
             const request = planSketch(strokes, fidelity, typeId, ways)
-            if (!request) return apply({ route: null, routing: false, error: '' })
+            if (!request) return apply({ route: null, routing: false, error: '' }, true)
             const controller = new AbortController()
             running.current = controller
             apply({ routing: true, error: '' })
@@ -85,34 +104,44 @@ export function usePlanner() {
                 try {
                     const route = await fetchRoute(request, controller.signal)
                     if (controller.signal.aborted) return
-                    apply({ route, routing: false, offline: false, fit: latest.current.fit + (fit ? 1 : 0) })
+                    apply({ route, routing: false, offline: false, fit: latest.current.fit + (fit ? 1 : 0) }, true)
                 } catch (e) {
                     if (controller.signal.aborted) return
                     const known = e instanceof RoutingError
                     // without a server the last route stays useful; a failed request makes it wrong
-                    apply({
-                        routing: false,
-                        error: known ? e.message : 'Die Strecke konnte nicht berechnet werden.',
-                        offline: known && e.offline,
-                        ...(known && e.offline ? {} : { route: null }),
-                    })
+                    apply(
+                        {
+                            routing: false,
+                            error: known ? e.message : 'Die Strecke konnte nicht berechnet werden.',
+                            offline: known && e.offline,
+                            ...(known && e.offline ? {} : { route: null }),
+                        },
+                        true,
+                    )
                 }
             }, delay)
         },
         [apply],
     )
 
-    // finish the draft of the last visit; a stored route is shown as it was, also without the server
+    // finish the draft of the last visit; flush pending draft before page leaves
     useEffect(() => {
         if (latest.current.strokes.length && !latest.current.route) compute(0, true)
+        const flush = () => {
+            window.clearTimeout(draftTimer.current)
+            writeDraft(latest.current)
+        }
+        window.addEventListener('pagehide', flush)
         return () => {
+            window.removeEventListener('pagehide', flush)
             window.clearTimeout(timer.current)
+            window.clearTimeout(draftTimer.current)
             running.current?.abort()
         }
     }, [compute])
 
     const setStrokes = (strokes: Stroke[]) => {
-        apply({ strokes, past: [...latest.current.past, latest.current.strokes], future: [] })
+        apply({ strokes, past: pushHistory(latest.current.past, latest.current.strokes), future: [] }, true)
         compute()
     }
 
@@ -120,15 +149,18 @@ export function usePlanner() {
     const show = (plan: Partial<Plan>, route: Route) => {
         window.clearTimeout(timer.current)
         running.current?.abort()
-        apply({
-            ...plan,
-            past: plan.strokes ? [...latest.current.past, latest.current.strokes] : latest.current.past,
-            future: [],
-            route,
-            routing: false,
-            error: '',
-            fit: latest.current.fit + 1,
-        })
+        apply(
+            {
+                ...plan,
+                past: plan.strokes ? pushHistory(latest.current.past, latest.current.strokes) : latest.current.past,
+                future: [],
+                route,
+                routing: false,
+                error: '',
+                fit: latest.current.fit + 1,
+            },
+            true,
+        )
     }
 
     return {
@@ -144,18 +176,18 @@ export function usePlanner() {
         reverse: () => setStrokes([...latest.current.strokes].reverse().map(s => [...s].reverse())),
         clear: () => {
             setStrokes([])
-            apply({ tourId: null, name: '' })
+            apply({ tourId: null, name: '' }, true)
         },
         undo: () => {
             const { past, future, strokes } = latest.current
             if (!past.length) return
-            apply({ strokes: past[past.length - 1], past: past.slice(0, -1), future: [strokes, ...future] })
+            apply({ strokes: past[past.length - 1], past: past.slice(0, -1), future: [strokes, ...future].slice(0, MAX_UNDO) }, true)
             compute()
         },
         redo: () => {
             const { past, future, strokes } = latest.current
             if (!future.length) return
-            apply({ strokes: future[0], past: [...past, strokes], future: future.slice(1) })
+            apply({ strokes: future[0], past: pushHistory(past, strokes), future: future.slice(1) }, true)
             compute()
         },
         setFidelity: (fidelity: number) => {
@@ -171,7 +203,11 @@ export function usePlanner() {
             compute()
         },
         setName: (name: string) => apply({ name }),
-        saved: (tour: Tour) => apply({ tourId: tour.id, name: tour.name }),
+        setPlaceNames: (placeNames: Record<string, string>) => {
+            if (!latest.current.route) return
+            apply({ route: { ...latest.current.route, placeNames } })
+        },
+        saved: (tour: Tour) => apply({ tourId: tour.id, name: tour.name }, true),
         retry: () => compute(),
         showSuggestion: (route: Route) =>
             show({ strokes: [trackToStroke(route.coords)], fidelity: 90, name: '', tourId: null }, route),

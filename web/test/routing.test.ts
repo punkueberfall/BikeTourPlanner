@@ -99,6 +99,15 @@ describe('fetchRoute', () => {
         await expect(fetchRoute(base)).rejects.toMatchObject({ message: expect.stringContaining('dauert zu lange'), timeout: true, offline: false })
         expect(f).toHaveBeenCalledTimes(1)
     })
+    it('aborts hung requests after the client timeout', async () => {
+        const f = vi.fn((_url: string, init: RequestInit) =>
+            new Promise((_resolve, reject) => {
+                init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+            }),
+        )
+        vi.stubGlobal('fetch', f)
+        await expect(fetchRoute(base, undefined, 25)).rejects.toMatchObject({ timeout: true, offline: false })
+    })
     it('explains server errors and recognises a missing server', async () => {
         const f = vi.fn()
         vi.stubGlobal('fetch', f)

@@ -15,6 +15,8 @@ export interface Route {
     facts: RouteFacts | null
     /** the places the user tapped, in riding order */
     stops?: Stop[]
+    /** cached climb summit & destination place names, keyed by rounded "lon,lat" */
+    placeNames?: Record<string, string>
 }
 
 export interface Stop {
@@ -58,6 +60,9 @@ export function metres(a: ArrayLike<number>, b: ArrayLike<number>): number {
     return Math.hypot((a[0] - b[0]) * Math.cos(((a[1] + b[1]) / 2) * RAD), a[1] - b[1]) * 111_320
 }
 
+/** Client-side request timeout above BRouter's default 20 s NAS limit, preventing hung sockets. */
+export const REQUEST_TIMEOUT_MS = 30_000
+
 const PAVED = new Set(['asphalt', 'paved', 'concrete', 'paving_stones', 'cobblestone', 'sett', 'metal'])
 const UNPAVED = new Set([
     'unpaved', 'compacted', 'fine_gravel', 'gravel', 'pebblestone', 'ground', 'dirt', 'earth', 'mud', 'clay', 'grass', 'sand', 'rock', 'wood',
@@ -80,31 +85,71 @@ function form(req: RouteRequest, points: Point2[]): string {
     return body.toString().replaceAll('%3A', ':')
 }
 
-async function request(req: RouteRequest, points: Point2[], signal?: AbortSignal): Promise<Track> {
+function linkTimeout(signal: AbortSignal | undefined, ms: number): { signal: AbortSignal; timedOut: () => boolean; clear: () => void } {
+    const controller = new AbortController()
+    let expired = false
+    const onAbort = () => controller.abort(signal?.reason)
+    if (signal?.aborted) controller.abort(signal.reason)
+    else signal?.addEventListener('abort', onAbort, { once: true })
+    const id = setTimeout(() => {
+        expired = true
+        controller.abort()
+    }, ms)
+    return {
+        signal: controller.signal,
+        timedOut: () => expired,
+        clear: () => {
+            clearTimeout(id)
+            signal?.removeEventListener('abort', onAbort)
+        },
+    }
+}
+
+async function request(req: RouteRequest, points: Point2[], signal?: AbortSignal, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Track> {
+    const guard = linkTimeout(signal, timeoutMs)
     let response: Response
     try {
         response = await fetch('/brouter', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             redirect: 'manual',
-            signal,
+            signal: guard.signal,
             body: form(req, points),
         })
     } catch (e) {
+        guard.clear()
         if (signal?.aborted) throw e
+        if (guard.timedOut())
+            throw new RoutingError('Die Berechnung dauert zu lange. Liegt ein Punkt im Wasser oder abseits aller Wege?', false, undefined, true)
         throw new RoutingError('Der Routing-Server ist nicht erreichbar.', true)
     }
     // BRouter never redirects, but a login in front of the app does once the session is over. Only a page
     // load that skips the service worker reaches that login; nginx sends it back here, and the draft is saved.
     if (response.type === 'opaqueredirect') {
+        guard.clear()
         location.href = '/brouter/login'
         throw new RoutingError('Deine Anmeldung ist abgelaufen.', true)
     }
     // the proxy answers 5xx when BRouter is down
-    if (response.status >= 500) throw new RoutingError('Der Routing-Server ist nicht erreichbar.', true)
-    const text = await response.text()
+    if (response.status >= 500) {
+        guard.clear()
+        throw new RoutingError('Der Routing-Server ist nicht erreichbar.', true)
+    }
+    let text: string
     try {
-        return JSON.parse(text).features[0]
+        text = await response.text()
+    } catch (e) {
+        guard.clear()
+        if (signal?.aborted) throw e
+        if (guard.timedOut())
+            throw new RoutingError('Die Berechnung dauert zu lange. Liegt ein Punkt im Wasser oder abseits aller Wege?', false, undefined, true)
+        throw new RoutingError('Der Routing-Server ist nicht erreichbar.', true)
+    }
+    guard.clear()
+    try {
+        const parsed = JSON.parse(text)
+        if (!parsed?.features?.[0]) throw new Error('empty')
+        return parsed.features[0]
     } catch {
         // BRouter explains errors in plain text, sometimes with status 200
         throw new RoutingError(translate(text), false, unreachable(text), TIMEOUT.test(text))
@@ -129,11 +174,11 @@ function translate(message: string): string {
     return 'Hier lässt sich keine Strecke berechnen. Zeichne näher an Straßen oder Wegen.'
 }
 
-export async function fetchRoute(req: RouteRequest, signal?: AbortSignal): Promise<Route> {
+export async function fetchRoute(req: RouteRequest, signal?: AbortSignal, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Route> {
     let { points } = req
     for (;;) {
         try {
-            return toRoute(await request(req, points, signal), req.flexible ? undefined : points)
+            return toRoute(await request(req, points, signal, timeoutMs), req.flexible ? undefined : points)
         } catch (e) {
             const last = points.length - 1
             if (!req.flexible || last < 2 || !(e instanceof RoutingError) || e.offline || e.timeout || e.point === 0 || e.point === last) throw e

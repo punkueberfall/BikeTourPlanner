@@ -1,5 +1,5 @@
 # BikeTourPlanner on a NAS. Portainer builds it straight from the repository, see README.md.
-# The names and port of this branch differ from main, so that both versions can run side by side.
+# Names and port (8788) keep this stack runnable side by side with the legacy graphhopper branch (8787).
 name: biketourplanner-brouter
 
 services:
@@ -16,6 +16,12 @@ services:
       MAX_SECONDS: ${MAX_SECONDS:-20}
     volumes:
       - tiles:/app/segments
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:17777/robots.txt >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     init: true
     mem_limit: 1600m
     restart: unless-stopped
@@ -29,7 +35,14 @@ services:
     ports:
       - "${BIKETOUR_PORT:-8788}:80"
     depends_on:
-      - routing
+      routing:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
     restart: unless-stopped
 
 volumes:

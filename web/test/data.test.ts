@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { climbing, fromGpx, toGpx } from '../src/lib/gpx'
 import { byMonth, byType, ridesOf, surfaceMix, totals, yearsOf } from '../src/lib/stats'
-import { deleteTour, loadTours, parseBackup, putTours, toBackup } from '../src/lib/store'
+import { deleteTour, loadTours, loadViewport, parseBackup, putTours, saveViewport, toBackup } from '../src/lib/store'
 import { line, route, tour } from './helpers'
 
 describe('GPX', () => {
@@ -28,6 +28,19 @@ describe('GPX', () => {
     it('ignores GPS noise in the climbing', () => {
         expect(climbing(line([400, 402, 400, 403, 450, 448, 400]))).toEqual({ ascend: 50, descend: 50 })
     })
+    it('ignores empty lat/lon attributes and finds delayed or metadata timestamps', () => {
+        const xml = `<gpx><metadata><time>2026-08-09T07:00:00Z</time></metadata><trk><trkseg>
+            <trkpt lat="" lon=""><ele></ele></trkpt>
+            <trkpt lat="47.0" lon="15.0"><ele>400</ele></trkpt>
+            <trkpt lat="47.1" lon="15.0"><ele></ele></trkpt>
+        </trkseg></trk></gpx>`
+        const t = fromGpx(xml, 'Datei')
+        expect(t.route.coords).toEqual([
+            [15, 47, 400],
+            [15, 47.1, 400],
+        ])
+        expect(t.date).toBe('2026-08-09')
+    })
 })
 
 describe('store', () => {
@@ -40,8 +53,22 @@ describe('store', () => {
     })
     it('accepts its own backup and refuses anything else', () => {
         expect(parseBackup(toBackup([tour()]))).toEqual([tour()])
-        for (const bad of ['', '{}', '{"app":"bike-tour-planner","tours":[{"id":"a"}]}'])
+        for (const bad of [
+            '',
+            '{}',
+            '{"app":"bike-tour-planner","tours":[{"id":"a"}]}',
+            toBackup([tour({ ways: 'invalid' as never })]),
+            toBackup([tour({ route: route({ coords: [[999, 47, 400], [15, 47, 400]] }) })]),
+        ])
             expect(() => parseBackup(bad)).toThrow(/Backup/)
+    })
+    it('persists valid viewports and ignores corrupt values', () => {
+        localStorage.removeItem('viewport')
+        expect(loadViewport()).toBeNull()
+        saveViewport({ center: [11.5, 48.1], zoom: 12 })
+        expect(loadViewport()).toEqual({ center: [11.5, 48.1], zoom: 12 })
+        localStorage.setItem('viewport', '{"center":[999,0],"zoom":12}')
+        expect(loadViewport()).toBeNull()
     })
 })
 
