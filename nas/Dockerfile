@@ -24,7 +24,7 @@ RUN wget -q https://github.com/abrensch/brouter/releases/download/v1.7.11/broute
     && echo "d90c0849020d93bec4e0c194f5904b65b768db7a1af72cac3390d9cde7b2693e  brouter-1.7.11.zip" | sha256sum -c \
     && unzip -q brouter-1.7.11.zip
 
-FROM eclipse-temurin:21-jre-jammy@sha256:c49679030e6d840bd2ec87f6f0fe4bef44f788db4b80128c2b09f71563aa1a7f AS routing
+FROM eclipse-temurin:25-jre-jammy@sha256:61902da0fe68cdaaf5f17c467b2caefad3fe5c82c8de7bc5a994b6d3cb32c9d0 AS routing
 WORKDIR /app
 COPY --from=brouter /brouter/brouter-1.7.11/brouter-1.7.11-all.jar brouter.jar
 # the tag list belongs to the BRouter version and has to lie next to the profile
