@@ -32,7 +32,7 @@
 ## Why BikeTourPlanner?
 
 - **100% Self-Hosted, Worldwide & Multi-User NAS Sync:** Runs locally on your PC or on your NAS via Portainer/Docker Compose — drop in any 5×5° BRouter `.rd5` tiles with zero graph import step (Europe ~3 GB, world ~9.4 GB). Tours are offline-first in browser IndexedDB (with JSON backup/restore) and automatically sync across desktop & phone via the lightweight NAS sync sidecar (`nas/sync.mjs`, ~25 MB RAM) — with automatic per-user isolation behind **Cloudflare Zero Trust Access** (`Cf-Access-Authenticated-User-Email`).
-- **Sketch-to-Route, Tap-to-Route & Right-Click Pan:** Draw freehand with mouse, pen, or one finger (two fingers pan/zoom), or tap exact waypoints. Drag points to adjust, pan the map comfortably with **right-click drag** (no accidental 3D tilt), tap again to remove, and tune a single **fidelity slider** between good roads and hugging your line — BRouter automatically prunes dead-end detours (`correctMisplacedViaPoints`) and unreachable via points are skipped.
+- **Sketch-to-Route, Tap-to-Route, Route-Line Drag & Right-Click Pan:** Draw freehand with mouse, pen, or one finger (two fingers pan/zoom), or tap exact waypoints. Drag points to adjust, **drag the yellow route line directly on the map** to insert via points (or bend freehand routes), reorder waypoints via drag-and-drop (or keyboard arrows), pan comfortably with **right-click drag** (no accidental 3D tilt), tap again to remove, and tune a single **fidelity slider** between good roads and hugging your line.
 - **Smart & Wind-Optimized Route Discovery:** Generate **Loop**, **Out & Back**, or **One-Way** suggestions across 12 compass headings and round/narrow ellipse shapes, automatically length-corrected and ranked by distance, climbing, retraced overlap, ride-type fit, and optional **Live-Wind loop optimization** (*„Rückenwind heim“* — headwind outbound, tailwind home).
 - **7 Ride Types & 5 Way Preferences:** *Tour, Schnell, Hügelig, Gravel, Kriterium, Zeitfahren, Genuss* — each overrides cost factors on the single BRouter profile [`routing/profiles/ride.brf`](routing/profiles/ride.brf). Combine with way filters (*avoid busy roads* using road class + BRouter traffic estimates, *side roads only*, *max cycleway*, *cycleways only*) with honest percentage reporting.
 - **Elevation Panorama, Named Climbs & Live-Weather Physics:** Interactive ridge panorama with numbered climbs (≥ 50 m gain, ≥ 3 % grade), automatic pass/summit & destination naming via keyless Photon (cached in IndexedDB), live rider scrub synced to the map (incl. 3D Tilezen relief), and power-balance riding times from your **FTP**, **weight**, and optional **Open-Meteo live weather & wind analysis** (temperature, gusts, precipitation, outbound vs. return headwind/tailwind & reverse hint).
@@ -120,7 +120,7 @@ Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbs
 
 - **Weltweite `.rd5`-Kacheln ohne Import (inkl. On-Demand-Download am NAS):** Jede Kachel deckt 5×5° ab (z. B. `E15_N45` für die Steiermark). Am NAS werden fehlende Kacheln beim ersten Routen in einer neuen Region **automatisch on-demand nachgeladen** (dedupliziert, atomar gestreamt, inkl. 500-MB-Speicherplatz-Schutz und Ozean-404-Cache) — kein Import, kein Neustart nötig.
 - **7 Fahrtypen & 5 Wege-Profile:** *Tour, Schnell, Hügelig, Gravel, Kriterium, Zeitfahren, Genuss* kombiniert mit *Viel befahrene Straßen meiden* (inkl. BRouter-Verkehrsschätzung), *Nur Nebenstraßen*, *So viel Radweg wie möglich* oder *Nur Radweg* (inkl. ehrlicher Prozentangabe).
-- **Selbst zeichnen, tippen & Rechtsklick-Pan:** Freihand-Skizze per Maus, Stift oder Finger (zwei Finger verschieben/zoomen die Karte), exakte Wegpunkte und bequemes **Karten-Verschieben per Rechtsklick** (ohne ungewolltes 3D-Drehen). Ein einziger Regler steuert zwischen guten Straßen und genauer Linienfolge; Sackgassen-Abstecher werden automatisch abgeschnitten.
+- **Selbst zeichnen, tippen, Route ziehen & Rechtsklick-Pan:** Freihand-Skizze per Maus, Stift oder Finger (zwei Finger verschieben/zoomen), exakte Wegpunkte inkl. **Drag-and-Drop-Umsortierung**, **direktes Ziehen an der gelben Routenlinie** zum Einfügen/Anpassen von Zwischenpunkten (wie bei Komoot/Strava) sowie bequemes **Karten-Verschieben per Rechtsklick** (ohne ungewolltes 3D-Drehen). Ein einziger Regler steuert zwischen guten Straßen und genauer Linienfolge.
 - **Strecke finden (inkl. Live-Wind-Optimierung):** Rundkurs, Hin & zurück oder Nur hin mit Unter- und Obergrenze für Länge und Höhenmeter; sucht in 12 Himmelsrichtungen (runde & schmale Schleifen), korrigiert die Distanz, optimiert auf Wunsch nach **„Rückenwind heim“** (erst in den Wind, mit Rückenwind zurück) und liefert bis zu 4 abwechslungsreiche Vorschläge.
 - **Höhenpanorama, Anstiegsnamen & Live-Wetter:** Interaktives Bergpanorama mit nummerierten Anstiegen (≥ 50 Hm, ≥ 3 % Schnitt), automatischen Gipfel-/Pass- und Zielnamen (Photon, im Tour-Objekt gecached), abfahrbarem Fahrer-Marker, physikalischer Fahrzeitschätzung aus **FTP**, **Gewicht** und optionaler **Open-Meteo Wetter- & Windanalyse** (Temperatur, Böen, Niederschlag, Hin-/Rückweg-Wind inkl. Umkehr-Empfehlung).
 - **Ort- & Pass-Suche inkl. Auffahrten & Highlight-Pin:** Kostenlose Photon-Suche markiert den exakten Punkt mit Puls-Pin, Namen-Badge und 1-Klick-`+ Punkt`. Bei Pässen/Sätteln (z. B. *Gollersattel*, *Rechberg*, *Gaberl*) werden automatisch alle echten **Auffahrts-Rampen** (km, Hm, % Schnitt) über BRouter auf der Karte hervorgehoben und sind per Klick übernehmbar.
@@ -132,8 +132,9 @@ Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbs
 
 ```powershell
 cd web
+npm run format:check      # Prettier-Formatprüfung
 npm run typecheck         # TypeScript-Check
-npm test                  # 73 Unit-, Contract-, Sync-, Tile-, Closure-, UI- & Architekturtests (Vitest)
+npm test                  # 77 Unit-, Contract-, Sync-, Tile-, Closure-, UI- & Architekturtests (Vitest)
 npm run build             # Produktions-Build + PWA Service Worker
 npm run test:live         # 19 Live-Routing-Tests gegen laufenden BRouter-Server
 npm run check             # Headless-Chrome-E2E: GPX, Undo, Offline, Install, Touch
@@ -157,7 +158,7 @@ Starten.cmd     1-click Windows launcher (start.ps1)
 - **Route Discovery (`web/src/lib/suggest.ts`):** Probes 12 compass headings (and two ellipse widths for loops), iteratively adjusts air-line size toward target distance (dropping directions that loop around lakes at `> 2×` target), and ranks candidates by length/climbing fit, retraced-road share, and ride-type/way mismatch with ≥ 45° directional diversity.
 - **Physics & Elevation (`web/src/lib/profile.ts`):** Resamples coordinates onto the router's distance, smooths elevation noise over ~100 m, detects climbs, and solves power balance (gravity + rolling resistance + aerodynamic drag, still air, no breaks) per segment.
 
-See the full **[Architecture Review](docs/architecture-review-and-roadmap.md)**, **[UI Design Review](docs/ui-design-review.md)**, and **[Wiki](https://github.com/punkueberfall/BikeTourPlanner/wiki)** for system diagrams, bundle metrics, security assessment, and delivered milestones (`#1`–`#25`).
+See the full **[Architecture Review](docs/architecture-review-and-roadmap.md)**, **[UI Design Review](docs/ui-design-review.md)**, and **[Wiki](https://github.com/punkueberfall/BikeTourPlanner/wiki)** for system diagrams, bundle metrics, security assessment, and delivered milestones (`#1`–`#29`).
 
 ---
 
@@ -174,7 +175,7 @@ See the full **[Architecture Review](docs/architecture-review-and-roadmap.md)**,
 
 ## Security & Configuration / Sicherheit & Konfiguration
 
-BikeTourPlanner has **no built-in login** — it is designed for `localhost`, a private LAN, or behind **Cloudflare Zero Trust Access**. `nas/nginx.conf` enforces a strict `Content-Security-Policy` (`script-src 'self'`), `Cross-Origin-Opener-Policy`, `X-Frame-Options: DENY`, and exposes only `location = /brouter` + `/api/`; all NAS containers run hardened (`no-new-privileges`, `cap_drop: ALL`, non-root `routing` & `sync`), and `nas/Dockerfile` verifies BRouter with `sha256sum`. Set `CF_ACCESS_TEAM_DOMAIN` + `CF_ACCESS_AUD` for cryptographic RS256 JWT verification of `Cf-Access-Jwt-Assertion`.
+BikeTourPlanner has **no built-in login** — it is designed for `localhost`, a private LAN, or behind **Cloudflare Zero Trust Access**. `nas/nginx.conf` enforces a strict `Content-Security-Policy` (`script-src 'self'`), `Cross-Origin-Opener-Policy`, `X-Frame-Options: DENY`, and exposes only `location = /brouter` + `/api/`; all NAS containers run hardened (`no-new-privileges`, `cap_drop: ALL`, non-root `routing` & `sync`, `read_only: true` + `tmpfs` on `web`/`sync`), and `nas/Dockerfile` pins all base images by multi-arch SHA-256 digest and verifies BRouter with `sha256sum`. Set `CF_ACCESS_TEAM_DOMAIN` + `CF_ACCESS_AUD` for cryptographic RS256 JWT verification of `Cf-Access-Jwt-Assertion`.
 
 | Variable | Default | Purpose / Wirkung |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 # BikeTourPlanner — Architecture Review & Cycling Roadmap
 
-> **Audit & Delivery Date:** 2026-12-26 · **Baseline Branch / Commit:** `main` (`e095115`) · **Test Suite:** 13 unit/contract/UI files / **73 tests passing** (+ 19 live routing tests, Vitest 5.1.2) · **CI:** GitHub Actions green (Node 22 · `nas/` syntax + `typecheck` + `test` + `build`)
+> **Audit & Delivery Date:** 2026-12-26 · **Baseline Branch / Commit:** `main` (`6ecf09a`) · **Test Suite:** 13 unit/contract/UI files / **77 tests passing** (+ 19 live routing tests, Vitest 5.1.2) · **CI:** GitHub Actions green (Node 22 · `nas/` syntax + Prettier + `typecheck` + `test` + `build` + weekly/manual Headless Chrome E2E)
 
 ---
 
@@ -53,12 +53,12 @@ flowchart LR
 ```
 
 ### Verified Metrics (`v1.2`)
-- **Automated Tests:** `13` test files / **`73` unit, architecture, security, sync-contract, tile-pipeline, closure & React UI tests passing** in `~1.2 s` (plus `19` live BRouter integration tests).
+- **Automated Tests:** `13` test files / **`77` unit, architecture, security, sync-contract, tile-pipeline, closure & React UI tests passing** in `~1.2 s` (plus `19` live BRouter integration tests and `.github/workflows/e2e.yml`).
 - **Production Bundle (`vite build`):**
-  - `dist/assets/index-*.js`: **338.23 kB** (`110.53 kB` gzip) — down from 582 kB on the old GraphHopper branch (`@turf/jsts` removed).
-  - `dist/assets/MapView-*.js`: **1,031.20 kB** (`273.69 kB` gzip) — lazy-loaded.
+  - `dist/assets/index-*.js`: **341.04 kB** (`111.57 kB` gzip) — down from 582 kB on the old GraphHopper branch (`@turf/jsts` removed).
+  - `dist/assets/MapView-*.js`: **1,032.05 kB** (`273.97 kB` gzip) — lazy-loaded.
   - `dist/assets/maplibre-gl-worker-*.js`: **503.70 kB** — dedicated web worker.
-  - `dist/assets/Analytics-*.js`: **10.78 kB** (`3.98 kB` gzip) — lazy-loaded.
+  - `dist/assets/Analytics-*.js`: **10.79 kB** (`3.99 kB` gzip) — lazy-loaded.
 
 ### What Is Strong
 - **Enforced architectural boundaries:** `web/test/architecture.test.ts` guarantees `web/src/lib/` stays 100 % React/UI-free and circular-import-free on every CI run.
@@ -95,4 +95,7 @@ flowchart LR
 | [#22](https://github.com/punkueberfall/BikeTourPlanner/issues/22) | **UX Reliability Fixes** | Fixed `isPlanSaved` structural route check, non-clobbering Undo toast stack, search cancel button, `Space`-pan blur reset & `clear()` Undo metadata preservation. | ✅ Closed |
 | [#23](https://github.com/punkueberfall/BikeTourPlanner/issues/23) | **Workflow & ARIA Polish** | Added 1-click *„Richtung umkehren“* on wind tip, tour search/sort/inline rename, slow tile-load hint, smooth scroll to panorama & sibling ARIA warning buttons. | ✅ Closed |
 | [#24](https://github.com/punkueberfall/BikeTourPlanner/issues/24) | **Modularity & Perf** | Split `styles.css` into `web/src/styles/*`, extracted `ui/map/drawing.ts` & `ui/planner/FindPanel.tsx`, memoized `YearClimb`, capped in-memory caches & refreshed `CLAUDE.md`. | ✅ Closed |
-| [#25](https://github.com/punkueberfall/BikeTourPlanner/issues/25) | **CI & UI/Contract Tests** | Aligned Node 22 across CI & Docker, added `nas/` syntax check, client/server sync contract parity tests & `jsdom` React UI tests (`73` tests total). | ✅ Closed |
+| [#25](https://github.com/punkueberfall/BikeTourPlanner/issues/25) | **CI & UI/Contract Tests** | Aligned Node 22 across CI & Docker, added `nas/` syntax check, client/server sync contract parity tests & `jsdom` React UI tests. | ✅ Closed |
+| [#27](https://github.com/punkueberfall/BikeTourPlanner/issues/27) | **Supply-Chain & Read-Only** | Pinned all 4 Docker base images in `nas/Dockerfile` by official multi-arch SHA-256 digests and enforced `read_only: true` + `tmpfs` on `web` & `sync`. | ✅ Closed |
+| [#28](https://github.com/punkueberfall/BikeTourPlanner/issues/28) | **Prettier & E2E CI** | Added `prettier --check` to CI and a scheduled/manual Headless Chrome + live BRouter E2E workflow (`.github/workflows/e2e.yml`). | ✅ Closed |
+| [#29](https://github.com/punkueberfall/BikeTourPlanner/issues/29) | **Waypoint Reorder & Route Drag** | Added drag-and-drop & keyboard waypoint reordering in `PointList` plus direct yellow route-line dragging to insert via points or smoothly bend freehand routes (`77` tests passing). | ✅ Closed |

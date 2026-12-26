@@ -37,13 +37,13 @@
 - **Excellence Sprints — Security, Workflow & Architecture ([#20](https://github.com/punkueberfall/BikeTourPlanner/issues/20)–[#25](https://github.com/punkueberfall/BikeTourPlanner/issues/25)):**
   - **Security & NAS Hardening (`#20`, `#21`):** Cryptographic RS256 `Cf-Access-Jwt-Assertion` JWKS verification (`CF_ACCESS_TEAM_DOMAIN` + `CF_ACCESS_AUD`), non-poisonable sync queue with pre-queue body reads & prototype-pollution protection, strict `Content-Security-Policy` (`script-src 'self'` via external `theme.js`) + consistent Nginx headers, `.rd5` content/size validation + orphan cleanup, and non-root `routing` container with `no-new-privileges` & `cap_drop: ALL`.
   - **UX & Workflow Polish (`#22`, `#23`):** Structural `isPlanSaved` check across reloads/syncs, non-clobbering Undo toast stack, search cancel button, `Space`-pan blur reset, `clear()` Undo preserving tour name/ID, 1-click *„Richtung umkehren“* on the live-wind tip, tour search/sort/inline rename, slow tile-load hint, and clean sibling ARIA warning buttons on `RouteHero`.
-  - **Modularity & CI (`#24`, `#25`):** Modularized `styles.css` into `web/src/styles/*`, extracted `ui/map/drawing.ts` & `ui/planner/FindPanel.tsx`, memoized `YearClimb`, capped client caches, aligned Node 22 across CI & Docker, added NAS syntax check, sync contract parity tests, and `jsdom` React UI tests (`73` tests passing).
+  - **Modularity & CI (`#24`, `#25`, `#27`–`#29`):** Modularized `styles.css` into `web/src/styles/*`, extracted `ui/map/drawing.ts` & `ui/planner/FindPanel.tsx`, memoized `YearClimb`, capped client caches, pinned all Docker base images by SHA-256 digest + enforced `read_only: true` + `tmpfs` on `web`/`sync` (`#27`), added Prettier CI check + scheduled/manual Headless Chrome E2E workflow (`.github/workflows/e2e.yml`, `#28`), and added drag-and-drop/keyboard waypoint reordering + direct yellow route-line dragging to insert/shape via points (`#29`, `77` unit/contract/UI tests passing).
 
 ---
 
 ## Upcoming Roadmap
 
-All planned architecture, security, usability, and cycling-feature issues (`#1`–`#25`) are complete! New ideas and bug reports are tracked in [GitHub Issues](https://github.com/punkueberfall/BikeTourPlanner/issues).
+All planned architecture, security, usability, and cycling-feature issues (`#1`–`#29`) are complete! New ideas and bug reports are tracked in [GitHub Issues](https://github.com/punkueberfall/BikeTourPlanner/issues).
 
 ---
 
