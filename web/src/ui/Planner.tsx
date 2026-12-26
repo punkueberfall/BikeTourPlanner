@@ -76,7 +76,7 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
     const [searching, setSearching] = useState(false)
     const [progress, setProgress] = useState<[number, number] | null>(null)
     const [searchError, setSearchError] = useState('')
-    const [focus, setFocus] = useState<{ point: Point2; seq: number } | null>(null)
+    const [focus, setFocus] = useState<{ point: Point2; name: string; seq: number } | null>(null)
     const centre = useRef<Point2>(loadViewport()?.center ?? [15.4395, 47.0707])
     const search = useRef<AbortController>(undefined)
 
@@ -150,14 +150,14 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                 forget()
                 const pt: Point2 = [p.coords.longitude, p.coords.latitude]
                 setStart(pt)
-                setFocus(f => ({ point: pt, seq: (f?.seq ?? 0) + 1 }))
+                setFocus(f => ({ point: pt, name: 'Mein Standort', seq: (f?.seq ?? 0) + 1 }))
             },
             () => notify('Dein Standort ist nicht verfügbar. Tippe den Start auf der Karte an.'),
         )
 
     const getBias = useCallback(() => centre.current, [])
     const pickPlace = (place: PlaceResult) => {
-        setFocus(f => ({ point: place.point, seq: (f?.seq ?? 0) + 1 }))
+        setFocus(f => ({ point: place.point, name: place.name, seq: (f?.seq ?? 0) + 1 }))
         if (tab === 'find') {
             forget()
             setStart(place.point)
@@ -343,6 +343,8 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                         rider={position !== null && analysis ? analysis.profile.position[position] : null}
                         fit={state.fit}
                         focus={focus}
+                        onClearFocus={() => setFocus(null)}
+                        onAddFocusPoint={pt => planner.addStroke([pt])}
                         onStroke={planner.addStroke}
                         onRemovePoint={remove}
                         onMovePoint={planner.movePoint}

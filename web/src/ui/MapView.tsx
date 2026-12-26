@@ -31,7 +31,9 @@ interface Props {
     /** rider position while hovering the profile */
     rider: [number, number] | null
     fit: number
-    focus?: { point: Point2; seq: number } | null
+    focus?: { point: Point2; name: string; seq: number } | null
+    onClearFocus?: () => void
+    onAddFocusPoint?: (point: Point2) => void
     onStroke: (stroke: Stroke) => void
     onTap: (point: Point2) => void
     onRemovePoint: (index: number) => void
@@ -247,10 +249,63 @@ export default function MapView(props: Props) {
         if (!m || !focus) return
         m.easeTo({
             center: focus.point,
-            zoom: Math.max(m.getZoom(), 12.5),
+            zoom: Math.max(m.getZoom(), 13.5),
             duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700,
         })
     }, [props.focus])
+
+    // highlighted search result pin with label, optional "+ waypoint" button and dismiss
+    const focusMarker = useRef<Marker | null>(null)
+    useEffect(() => {
+        focusMarker.current?.remove()
+        focusMarker.current = null
+        const m = map.current
+        const focus = props.focus
+        if (!m || !focus) return
+        const el = document.createElement('div')
+        el.className = 'pin-place'
+        const halo = document.createElement('span')
+        halo.className = 'pin-place-halo'
+        const dot = document.createElement('span')
+        dot.className = 'pin-place-dot'
+        const pill = document.createElement('div')
+        pill.className = 'pin-place-pill'
+        const label = document.createElement('span')
+        label.textContent = focus.name
+        pill.appendChild(label)
+        if (props.mode === 'draw' && props.onAddFocusPoint) {
+            const add = document.createElement('button')
+            add.type = 'button'
+            add.className = 'pin-place-add'
+            add.textContent = '+ Punkt'
+            add.title = `${focus.name} als Wegpunkt hinzufügen`
+            add.onclick = e => {
+                e.stopPropagation()
+                latest.current.onAddFocusPoint?.(focus.point)
+                latest.current.onClearFocus?.()
+            }
+            pill.appendChild(add)
+        }
+        if (props.onClearFocus) {
+            const close = document.createElement('button')
+            close.type = 'button'
+            close.className = 'pin-place-close'
+            close.textContent = '×'
+            close.setAttribute('aria-label', 'Markierung ausblenden')
+            close.title = 'Ausblenden'
+            close.onclick = e => {
+                e.stopPropagation()
+                latest.current.onClearFocus?.()
+            }
+            pill.appendChild(close)
+        }
+        el.append(halo, dot, pill)
+        focusMarker.current = new Marker({ element: el, anchor: 'center' }).setLngLat(focus.point).addTo(m)
+        return () => {
+            focusMarker.current?.remove()
+            focusMarker.current = null
+        }
+    }, [props.focus, props.mode])
 
     // start, finish, search start and rider
     const markers = useRef<Record<string, Marker>>({})

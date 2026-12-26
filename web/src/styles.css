@@ -992,6 +992,86 @@ input[type='range'] {
     background: #e4472b;
     z-index: 3;
 }
+.pin-place {
+    position: relative;
+    width: 24px;
+    height: 24px;
+    pointer-events: none;
+    z-index: 4;
+}
+.pin-place-halo {
+    position: absolute;
+    inset: -10px;
+    border-radius: 50%;
+    border: 3px solid var(--road);
+    background: color-mix(in oklab, var(--road) 24%, transparent);
+    animation: place-pulse 1.4s ease-out 3;
+}
+@keyframes place-pulse {
+    0% {
+        transform: scale(0.55);
+        opacity: 0.95;
+    }
+    100% {
+        transform: scale(1.65);
+        opacity: 0;
+    }
+}
+.pin-place-dot {
+    position: absolute;
+    inset: 3px;
+    border-radius: 50%;
+    background: var(--road);
+    border: 3px solid var(--deep);
+    box-shadow: 0 2px 10px #0008;
+}
+.pin-place-pill {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 10px);
+    translate: -50% 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px 5px 12px;
+    border-radius: 10px;
+    border: 1px solid #ffffff38;
+    background: var(--deep);
+    color: var(--on-deep);
+    font: 600 14px/1.2 Barlow, sans-serif;
+    white-space: nowrap;
+    box-shadow: 0 4px 16px #0007;
+    pointer-events: auto;
+}
+.pin-place-add {
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--road);
+    color: #0b2a33;
+    font-weight: 600;
+    font-size: 13px;
+}
+.pin-place-add:hover {
+    background: #ffe27a;
+}
+.pin-place-close {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--on-deep-2);
+    font-size: 18px;
+    line-height: 1;
+}
+.pin-place-close:hover {
+    background: #ffffff22;
+    color: var(--on-deep);
+}
 .working {
     position: absolute;
     inset: 0 0 auto;
