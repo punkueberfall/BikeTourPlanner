@@ -25,6 +25,8 @@ RUN wget -q https://github.com/abrensch/brouter/releases/download/v1.7.11/broute
     && unzip -q brouter-1.7.11.zip
 
 FROM eclipse-temurin:25-jre-jammy@sha256:61902da0fe68cdaaf5f17c467b2caefad3fe5c82c8de7bc5a994b6d3cb32c9d0 AS routing
+# for the health check and the tile download in routing.sh; the Java 25 image no longer has it
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=brouter /brouter/brouter-1.7.11/brouter-1.7.11-all.jar brouter.jar
 # the tag list belongs to the BRouter version and has to lie next to the profile
