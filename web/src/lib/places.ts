@@ -5,6 +5,8 @@ export interface PlaceResult {
     name: string
     detail: string
     point: Point2
+    /** true for passes, saddles, peaks or pass-like names */
+    isPass: boolean
 }
 
 interface PhotonFeature {
@@ -111,6 +113,16 @@ export async function resolveRoutePlaces(
     return resolved
 }
 
+const PASS_NAME_RE = /(sattel|pass|joch|kogel|kogl|berg|alm|höhe|gipfel|col\b|passo\b|furka|törl|eck\b)/i
+
+export function isPassFeature(props: NonNullable<PhotonFeature['properties']>, name: string): boolean {
+    const key = props.osm_key ?? ''
+    const val = props.osm_value ?? ''
+    if (key === 'mountain_pass' || val === 'mountain_pass' || val === 'saddle') return true
+    if (key === 'natural' && (val === 'peak' || val === 'ridge' || val === 'hill')) return true
+    return PASS_NAME_RE.test(name)
+}
+
 /** Forward place/address/pass search via keyless Photon, biased toward current map center. */
 export async function searchPlaces(query: string, bias?: Point2, signal?: AbortSignal): Promise<PlaceResult[]> {
     const q = query.trim()
@@ -131,7 +143,7 @@ export async function searchPlaces(query: string, bias?: Point2, signal?: AbortS
         const name = (p.name || p.street || p.city || '').trim()
         if (!name) continue
         const detail = [p.city && p.city !== name ? p.city : '', p.state ?? '', p.country ?? ''].filter(Boolean).join(', ')
-        out.push({ name, detail, point: [coords[0], coords[1]] })
+        out.push({ name, detail, point: [coords[0], coords[1]], isPass: isPassFeature(p, name) })
     }
     return out
 }

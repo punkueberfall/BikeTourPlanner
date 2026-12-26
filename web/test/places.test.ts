@@ -67,7 +67,7 @@ describe('places', () => {
             }),
         )
         const results = await searchPlaces('Graz', [15.4, 47.0])
-        expect(results).toEqual([{ name: 'Graz', detail: 'Steiermark, Österreich', point: [15.4395, 47.0707] }])
+        expect(results).toEqual([{ name: 'Graz', detail: 'Steiermark, Österreich', point: [15.4395, 47.0707], isPass: false }])
         expect(await searchPlaces('a')).toEqual([])
     })
 })

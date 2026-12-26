@@ -1055,6 +1055,69 @@ input[type='range'] {
 .pin-place-add:hover {
     background: #ffe27a;
 }
+.pin-place-sub {
+    padding: 4px 8px;
+    border: 1px solid #ffffff38;
+    border-radius: 6px;
+    background: #ffffff18;
+    color: var(--on-deep);
+    font-weight: 500;
+    font-size: 13px;
+}
+.pin-place-sub:hover:not(:disabled) {
+    background: #ffffff2e;
+}
+.approaches-bar {
+    position: absolute;
+    z-index: 3;
+    left: 12px;
+    right: 60px;
+    bottom: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+}
+.approaches-title {
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--deep);
+    color: var(--on-deep);
+    font-weight: 600;
+    font-size: 14px;
+    box-shadow: 0 2px 10px #0005;
+}
+.approaches-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    pointer-events: auto;
+}
+.approach-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 4px 12px;
+    border: 1px solid #ff6b3d88;
+    border-radius: 9px;
+    background: var(--deep);
+    color: var(--on-deep);
+    font-size: 14px;
+    box-shadow: 0 2px 10px #0005;
+    transition: transform 150ms cubic-bezier(0.2, 0, 0, 1), background-color 150ms;
+}
+.approach-chip b {
+    color: #ff9c7a;
+    font-weight: 600;
+}
+.approach-chip:hover {
+    background: color-mix(in oklab, var(--deep) 82%, #ff6b3d);
+}
+.approach-chip:active {
+    transform: scale(0.985);
+}
 .pin-place-close {
     display: grid;
     place-items: center;

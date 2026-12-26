@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { compass, duration, hm, int, km, percent } from '../lib/format'
+import { findApproaches, type ClimbApproach } from '../lib/approaches'
 import type { PlaceResult } from '../lib/places'
 import { buildProfile, rideTimes } from '../lib/profile'
 import { RIDE_TYPES, rideType, WAYS, type RideType, type WaysId } from '../lib/rideTypes'
@@ -76,12 +77,21 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
     const [searching, setSearching] = useState(false)
     const [progress, setProgress] = useState<[number, number] | null>(null)
     const [searchError, setSearchError] = useState('')
-    const [focus, setFocus] = useState<{ point: Point2; name: string; seq: number } | null>(null)
+    const [focus, setFocus] = useState<{ point: Point2; name: string; isPass?: boolean; seq: number } | null>(null)
+    const [approaches, setApproaches] = useState<ClimbApproach[]>([])
+    const [approachesLoading, setApproachesLoading] = useState(false)
     const centre = useRef<Point2>(loadViewport()?.center ?? [15.4395, 47.0707])
     const search = useRef<AbortController>(undefined)
+    const approachAbort = useRef<AbortController>(undefined)
 
     useEffect(() => setPosition(null), [state.route])
-    useEffect(() => () => search.current?.abort(), [])
+    useEffect(
+        () => () => {
+            search.current?.abort()
+            approachAbort.current?.abort()
+        },
+        [],
+    )
 
     // Escape closes the mobile settings sheet
     useEffect(() => {
@@ -155,14 +165,51 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
             () => notify('Dein Standort ist nicht verfügbar. Tippe den Start auf der Karte an.'),
         )
 
+    const clearFocus = () => {
+        approachAbort.current?.abort()
+        setApproaches([])
+        setApproachesLoading(false)
+        setFocus(null)
+    }
+
+    const loadApproachesFor = async (point: Point2) => {
+        approachAbort.current?.abort()
+        const controller = new AbortController()
+        approachAbort.current = controller
+        setApproaches([])
+        setApproachesLoading(true)
+        try {
+            const found = await findApproaches(point, state.typeId, state.ways, controller.signal)
+            if (!controller.signal.aborted) {
+                setApproaches(found)
+                if (!found.length) notify('Keine größeren Anstiegs-Auffahrten (≥ 50 Hm, ≥ 3 %) zu diesem Punkt gefunden.')
+            }
+        } catch {
+            if (!controller.signal.aborted) notify('Auffahrten konnten gerade nicht geladen werden.')
+        } finally {
+            if (!controller.signal.aborted) setApproachesLoading(false)
+        }
+    }
+
     const getBias = useCallback(() => centre.current, [])
     const pickPlace = (place: PlaceResult) => {
-        setFocus(f => ({ point: place.point, name: place.name, seq: (f?.seq ?? 0) + 1 }))
+        approachAbort.current?.abort()
+        setApproaches([])
+        setApproachesLoading(false)
+        setFocus(f => ({ point: place.point, name: place.name, isPass: place.isPass, seq: (f?.seq ?? 0) + 1 }))
+        if (place.isPass) loadApproachesFor(place.point)
         if (tab === 'find') {
             forget()
             setStart(place.point)
         }
         if (mobile) setSheet(false)
+    }
+
+    const useApproach = (approach: ClimbApproach) => {
+        setTab('draw')
+        planner.addStroke([approach.start])
+        planner.addStroke([approach.summit])
+        clearFocus()
     }
 
     const maxAscend = ascendLimit(length)
@@ -178,6 +225,17 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
         () =>
             suggestions?.map(s => rideTimes(buildProfile(s.route.coords, s.route.distance), settings, type.effort, type.crr).at(-1)!) ?? [],
         [suggestions, settings.ftp, settings.weight, type.effort, type.crr],
+    )
+
+    const mapClimbs = useMemo(
+        () =>
+            analysis?.climbs.map((c, i) => ({
+                coords: analysis.profile.position.slice(c.from, c.to + 1),
+                summit: analysis.profile.position[c.to],
+                number: i + 1,
+                active: position !== null && position >= c.from && position <= c.to,
+            })) ?? [],
+        [analysis, position],
     )
 
     return (
@@ -337,13 +395,18 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                         mode={tab === 'draw' ? 'draw' : 'pick'}
                         strokes={state.strokes}
                         route={state.route?.coords ?? null}
+                        climbs={mapClimbs}
                         alternatives={alternatives}
                         selected={selected}
                         start={tab === 'find' ? start : null}
                         rider={position !== null && analysis ? analysis.profile.position[position] : null}
                         fit={state.fit}
                         focus={focus}
-                        onClearFocus={() => setFocus(null)}
+                        approaches={approaches}
+                        approachesLoading={approachesLoading}
+                        onLoadApproaches={focus ? () => loadApproachesFor(focus.point) : undefined}
+                        onUseApproach={useApproach}
+                        onClearFocus={clearFocus}
                         onAddFocusPoint={pt => planner.addStroke([pt])}
                         onStroke={planner.addStroke}
                         onRemovePoint={remove}

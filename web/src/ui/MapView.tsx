@@ -13,11 +13,20 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { Feature, FeatureCollection } from 'geojson'
 import { Hand, Mountain, Pencil } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ClimbApproach } from '../lib/approaches'
+import { compass, dec, hm, km } from '../lib/format'
 import type { Point2, Point3 } from '../lib/routing'
 import type { Stroke } from '../lib/sketch'
 import { loadViewport, saveViewport } from '../lib/store'
 
 setWorkerUrl(workerUrl)
+
+export interface MapClimb {
+    coords: Point2[]
+    summit: Point2
+    number: number
+    active: boolean
+}
 
 interface Props {
     dark: boolean
@@ -25,13 +34,18 @@ interface Props {
     mode: 'draw' | 'pick'
     strokes: Stroke[]
     route: Point3[] | null
+    climbs?: MapClimb[]
     alternatives: Point3[][]
     selected: number | null
     start: Point2 | null
     /** rider position while hovering the profile */
     rider: [number, number] | null
     fit: number
-    focus?: { point: Point2; name: string; seq: number } | null
+    focus?: { point: Point2; name: string; isPass?: boolean; seq: number } | null
+    approaches?: ClimbApproach[]
+    approachesLoading?: boolean
+    onLoadApproaches?: () => void
+    onUseApproach?: (approach: ClimbApproach) => void
     onClearFocus?: () => void
     onAddFocusPoint?: (point: Point2) => void
     onStroke: (stroke: Stroke) => void
@@ -113,9 +127,25 @@ export default function MapView(props: Props) {
         (map.current?.getSource(id) as GeoJSONSource | undefined)?.setData(collection(features))
 
     const sync = () => {
-        const { strokes, route, alternatives, selected } = latest.current
+        const { strokes, route, climbs = [], approaches = [], alternatives, selected } = latest.current
         showStrokes(map.current, strokes)
         set('route', route ? [lineOf(route)] : [])
+        set(
+            'route-climbs',
+            climbs.map(c => lineOf(c.coords, { active: c.active })),
+        )
+        set(
+            'route-climb-badges',
+            climbs.map(c => ({
+                type: 'Feature',
+                properties: { number: String(c.number), active: c.active },
+                geometry: { type: 'Point', coordinates: c.summit },
+            })),
+        )
+        set(
+            'approaches',
+            approaches.map((a, index) => lineOf(a.coords, { index })),
+        )
         set(
             'alternatives',
             alternatives.flatMap((c, index) => (index === selected ? [] : [lineOf(c, { index })])),
@@ -161,7 +191,7 @@ export default function MapView(props: Props) {
                 maxzoom: 13,
                 attribution: 'Relief: <a href="https://github.com/tilezen/joerd">Tilezen Joerd</a>',
             })
-            for (const id of ['alternatives', 'sketch', 'taps', 'route'])
+            for (const id of ['alternatives', 'approaches', 'sketch', 'taps', 'route', 'route-climbs', 'route-climb-badges'])
                 m.addSource(id, { type: 'geojson', data: collection([]) })
             for (const { id, type } of latest.current.dark ? m.getStyle().layers : []) {
                 for (const [layers, property, colour] of DARK_MAP)
@@ -176,8 +206,43 @@ export default function MapView(props: Props) {
             m.addLayer({ id: 'sketch', type: 'line', source: 'sketch', filter: ['==', ['get', 'freehand'], true], layout: round, paint: { 'line-color': '#ff5a36', 'line-width': 9, 'line-opacity': 0.45 } })
             m.addLayer({ id: 'alternatives-case', type: 'line', source: 'alternatives', layout: round, paint: { 'line-color': '#fff', 'line-width': 6 } })
             m.addLayer({ id: 'alternatives', type: 'line', source: 'alternatives', layout: round, paint: { 'line-color': '#4d8790', 'line-width': 3.5 } })
+            m.addLayer({ id: 'approaches-case', type: 'line', source: 'approaches', layout: round, paint: { 'line-color': '#0d3b45', 'line-width': 9 } })
+            m.addLayer({ id: 'approaches', type: 'line', source: 'approaches', layout: round, paint: { 'line-color': '#ff6b3d', 'line-width': 5 } })
             m.addLayer({ id: 'route-case', type: 'line', source: 'route', layout: round, paint: { 'line-color': '#0d3b45', 'line-width': 9 } })
             m.addLayer({ id: 'route', type: 'line', source: 'route', layout: round, paint: { 'line-color': '#ffd84d', 'line-width': 5 } })
+            m.addLayer({
+                id: 'route-climbs',
+                type: 'line',
+                source: 'route-climbs',
+                layout: round,
+                paint: {
+                    'line-color': '#ff6b3d',
+                    'line-width': ['case', ['==', ['get', 'active'], true], 8, 5.5],
+                },
+            })
+            m.addLayer({
+                id: 'route-climb-badges',
+                type: 'circle',
+                source: 'route-climb-badges',
+                paint: {
+                    'circle-radius': ['case', ['==', ['get', 'active'], true], 12, 10],
+                    'circle-color': '#0d3b45',
+                    'circle-stroke-color': ['case', ['==', ['get', 'active'], true], '#ffd84d', '#fff'],
+                    'circle-stroke-width': 2.5,
+                },
+            })
+            m.addLayer({
+                id: 'route-climb-numbers',
+                type: 'symbol',
+                source: 'route-climb-badges',
+                layout: {
+                    'text-field': ['get', 'number'],
+                    'text-font': ['Noto Sans Bold'],
+                    'text-size': 12,
+                    'text-allow-overlap': true,
+                },
+                paint: { 'text-color': '#fff' },
+            })
             m.addLayer({ id: 'taps', type: 'circle', source: 'taps', paint: { 'circle-radius': 10, 'circle-color': '#c43c1c', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } })
             m.addLayer({ id: 'tap-numbers', type: 'symbol', source: 'taps', layout: { 'text-field': ['get', 'number'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-allow-overlap': true }, paint: { 'text-color': '#fff' } })
             applyRelief()
@@ -211,7 +276,7 @@ export default function MapView(props: Props) {
         else map.current?.setStyle(STYLES[props.dark ? 'dark' : 'light'], { diff: false })
     }, [props.dark])
 
-    useEffect(sync, [props.strokes, props.route, props.alternatives, props.selected])
+    useEffect(sync, [props.strokes, props.route, props.climbs, props.approaches, props.alternatives, props.selected])
 
     useEffect(() => {
         const m = map.current
@@ -254,7 +319,21 @@ export default function MapView(props: Props) {
         })
     }, [props.focus])
 
-    // highlighted search result pin with label, optional "+ waypoint" button and dismiss
+    useEffect(() => {
+        const m = map.current
+        const list = props.approaches
+        if (!m || !list?.length) return
+        const bounds = new LngLatBounds()
+        for (const a of list) for (const c of a.coords) bounds.extend(c)
+        const top = m.getContainer().clientWidth < 700 ? 132 : 84
+        m.fitBounds(bounds, {
+            padding: { top, right: 60, left: 40, bottom: 96 },
+            maxZoom: 14,
+            duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700,
+        })
+    }, [props.approaches])
+
+    // highlighted search result pin with label, optional "+ waypoint" / "Auffahrten" buttons and dismiss
     const focusMarker = useRef<Marker | null>(null)
     useEffect(() => {
         focusMarker.current?.remove()
@@ -273,6 +352,19 @@ export default function MapView(props: Props) {
         const label = document.createElement('span')
         label.textContent = focus.name
         pill.appendChild(label)
+        if (props.onLoadApproaches && !props.approaches?.length) {
+            const btn = document.createElement('button')
+            btn.type = 'button'
+            btn.className = 'pin-place-sub'
+            btn.disabled = !!props.approachesLoading
+            btn.textContent = props.approachesLoading ? 'Auffahrten …' : 'Auffahrten'
+            btn.title = `Anstiegs-Auffahrten zu ${focus.name} auf der Karte anzeigen`
+            btn.onclick = e => {
+                e.stopPropagation()
+                latest.current.onLoadApproaches?.()
+            }
+            pill.appendChild(btn)
+        }
         if (props.mode === 'draw' && props.onAddFocusPoint) {
             const add = document.createElement('button')
             add.type = 'button'
@@ -305,7 +397,7 @@ export default function MapView(props: Props) {
             focusMarker.current?.remove()
             focusMarker.current = null
         }
-    }, [props.focus, props.mode])
+    }, [props.focus, props.mode, props.approachesLoading, props.approaches?.length])
 
     // start, finish, search start and rider
     const markers = useRef<Record<string, Marker>>({})
@@ -353,6 +445,27 @@ export default function MapView(props: Props) {
                 </div>
                 {props.children}
             </div>
+            {!!props.approaches?.length && props.focus && (
+                <div className="approaches-bar" role="region" aria-label={`Auffahrten zu ${props.focus.name}`}>
+                    <span className="approaches-title">Auffahrten {props.focus.name}</span>
+                    <div className="approaches-list">
+                        {props.approaches.map((a, i) => (
+                            <button
+                                key={i}
+                                type="button"
+                                className="approach-chip"
+                                title="Diese Auffahrt als Strecke übernehmen"
+                                onClick={() => props.onUseApproach?.(a)}
+                            >
+                                <b>aus {compass(a.fromHeading)}</b>
+                                <span>
+                                    {km(a.length)} · {hm(a.gain)} · {dec(a.grade)} %
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            )}
         </div>
     )
 }
