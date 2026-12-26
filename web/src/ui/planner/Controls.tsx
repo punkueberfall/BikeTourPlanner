@@ -76,7 +76,15 @@ export function RangeField({ label, text, min, max, step, value: [from, to], onC
 }
 
 /** Everything the user has set on the map, in riding order. The numbers match the map. */
-export function PointList({ strokes, stops, onRemove }: { strokes: Stroke[]; stops?: Stop[]; onRemove: (index: number) => void }) {
+export function PointList({
+    strokes,
+    stops,
+    onRemove,
+}: {
+    strokes: Stroke[]
+    stops?: Stop[]
+    onRemove: (index: number) => void
+}) {
     if (!strokes.length) return null
     const last = strokes.length - 1
     return (
@@ -96,10 +104,17 @@ export function PointList({ strokes, stops, onRemove }: { strokes: Stroke[]; sto
                         <span>
                             <b>{name}</b>
                             <span className="dim">
-                                {[name === role ? '' : role, line ? km(length) : stop && i ? `bei ${km(stop.at)}` : ''].filter(Boolean).join(', ')}
+                                {[name === role ? '' : role, line ? km(length) : stop && i ? `bei ${km(stop.at)}` : '']
+                                    .filter(Boolean)
+                                    .join(', ')}
                             </span>
                         </span>
-                        <button className="icon" onClick={() => onRemove(i)} aria-label={`${role} entfernen: ${name}`} title="Entfernen">
+                        <button
+                            className="icon"
+                            onClick={() => onRemove(i)}
+                            aria-label={`${role} entfernen: ${name}`}
+                            title="Entfernen"
+                        >
                             <X size={18} />
                         </button>
                     </li>

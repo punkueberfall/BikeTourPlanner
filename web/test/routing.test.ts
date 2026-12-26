@@ -44,18 +44,25 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('fetchRoute', () => {
     it('works out the shares from the tags of each stretch', async () => {
-        const f = vi.fn().mockResolvedValue(
-            reply(
-                [A, B, C],
-                [500, 'highway=cycleway surface=gravel route_bicycle_lcn=yes'],
-                [300, 'highway=primary_link surface=asphalt bicycle=designated'],
-                [200, 'highway=tertiary'],
-            ),
-        )
+        const f = vi
+            .fn()
+            .mockResolvedValue(
+                reply(
+                    [A, B, C],
+                    [500, 'highway=cycleway surface=gravel route_bicycle_lcn=yes'],
+                    [300, 'highway=primary_link surface=asphalt bicycle=designated'],
+                    [200, 'highway=tertiary'],
+                ),
+            )
         vi.stubGlobal('fetch', f)
         const route = await fetchRoute(base)
         expect(route.coords).toEqual([A, B, C])
-        expect(route).toMatchObject({ distance: 1000, ascend: 10, descend: 10, surface: { unpaved: 500, paved: 300, unknown: 200 } })
+        expect(route).toMatchObject({
+            distance: 1000,
+            ascend: 10,
+            descend: 10,
+            surface: { unpaved: 500, paved: 300, unknown: 200 },
+        })
         expect(route.facts).toMatchObject({ unpaved: 0.5, busy: 0.3, main: 0.5, cycleway: 0.5, network: 0.5 })
         expect(route.stops).toBeUndefined()
         expect(sent(f).get('profile:correctMisplacedViaPoints')).toBe('1')
@@ -88,22 +95,38 @@ describe('fetchRoute', () => {
         await expect(fetchRoute(base)).rejects.toThrow('Radverbindung')
     })
     it('thins out the shaping points when BRouter does not say which one is to blame', async () => {
-        const f = vi.fn().mockResolvedValueOnce(failure(400, 'no track found at pass=0\n')).mockResolvedValue(reply([A, B, C]))
+        const f = vi
+            .fn()
+            .mockResolvedValueOnce(failure(400, 'no track found at pass=0\n'))
+            .mockResolvedValue(reply([A, B, C]))
         vi.stubGlobal('fetch', f)
-        await fetchRoute({ ...base, points: [[15, 47], [15.1, 47], [15.2, 47], [15.3, 47]] })
+        await fetchRoute({
+            ...base,
+            points: [
+                [15, 47],
+                [15.1, 47],
+                [15.2, 47],
+                [15.3, 47],
+            ],
+        })
         expect(sent(f, 1).get('lonlats')).toBe('15.000000,47.000000|15.200000,47.000000|15.300000,47.000000')
     })
     it('does not try again after the time limit', async () => {
         const f = vi.fn().mockResolvedValue(failure(400, 'pass0 timeout after 8 seconds\n'))
         vi.stubGlobal('fetch', f)
-        await expect(fetchRoute(base)).rejects.toMatchObject({ message: expect.stringContaining('dauert zu lange'), timeout: true, offline: false })
+        await expect(fetchRoute(base)).rejects.toMatchObject({
+            message: expect.stringContaining('dauert zu lange'),
+            timeout: true,
+            offline: false,
+        })
         expect(f).toHaveBeenCalledTimes(1)
     })
     it('aborts hung requests after the client timeout', async () => {
-        const f = vi.fn((_url: string, init: RequestInit) =>
-            new Promise((_resolve, reject) => {
-                init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
-            }),
+        const f = vi.fn(
+            (_url: string, init: RequestInit) =>
+                new Promise((_resolve, reject) => {
+                    init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+                }),
         )
         vi.stubGlobal('fetch', f)
         await expect(fetchRoute(base, undefined, 25)).rejects.toMatchObject({ timeout: true, offline: false })
@@ -112,7 +135,10 @@ describe('fetchRoute', () => {
         const f = vi.fn()
         vi.stubGlobal('fetch', f)
         f.mockResolvedValueOnce(failure(400, 'datafile E5_N20.rd5 not found\n'))
-        await expect(fetchRoute({ ...base, flexible: false })).rejects.toMatchObject({ message: expect.stringContaining('keine Karte'), offline: false })
+        await expect(fetchRoute({ ...base, flexible: false })).rejects.toMatchObject({
+            message: expect.stringContaining('keine Karte'),
+            offline: false,
+        })
         f.mockResolvedValueOnce(failure(502, ''))
         await expect(fetchRoute(base)).rejects.toMatchObject({ offline: true })
         f.mockRejectedValueOnce(new TypeError('failed'))

@@ -35,7 +35,12 @@ export function joinStrokes(strokes: Stroke[]): Point2[] {
 }
 
 /** Turns strokes into a routing request, or null while there is not enough to route. */
-export function planSketch(strokes: Stroke[], fidelity: number, typeId: string, ways: WaysId = 'any'): RouteRequest | null {
+export function planSketch(
+    strokes: Stroke[],
+    fidelity: number,
+    typeId: string,
+    ways: WaysId = 'any',
+): RouteRequest | null {
     const extraCosts = [waysOf(ways).costs]
     const line = joinStrokes(strokes)
     if (line.length < 2) return null

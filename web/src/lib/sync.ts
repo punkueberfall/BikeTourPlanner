@@ -143,7 +143,8 @@ export async function syncWithServer(local: SyncPayload, token = '', signal?: Ab
     if (response.status === 404 || response.status === 405) return { status: 'unavailable' }
     if (response.status === 401 || response.status === 403)
         return { status: 'unauthorized', message: 'Sync-Token fehlt oder ist ungültig.' }
-    if (!response.ok) return { status: 'error', message: `Sync-Fehler (HTTP ${response.status}).`, offline: response.status >= 500 }
+    if (!response.ok)
+        return { status: 'error', message: `Sync-Fehler (HTTP ${response.status}).`, offline: response.status >= 500 }
     const json = await response.json().catch(() => null)
     const payload = parseSyncPayload(json)
     if (!payload) return { status: 'error', message: 'Ungültige Antwort vom Sync-Server.', offline: false }

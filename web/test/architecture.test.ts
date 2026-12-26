@@ -33,7 +33,9 @@ describe('architecture boundaries', () => {
         for (const file of libFiles) {
             const rel = relative(SRC, file).replace(/\\/g, '/')
             for (const spec of importsOf(file)) {
-                expect(spec, `${rel} must not import ${spec}`).not.toMatch(/^(react|react-dom|maplibre-gl|lucide-react)/)
+                expect(spec, `${rel} must not import ${spec}`).not.toMatch(
+                    /^(react|react-dom|maplibre-gl|lucide-react)/,
+                )
                 expect(spec, `${rel} must not import UI layer`).not.toMatch(/(^|\/)ui(\/|$)/)
                 expect(spec, `${rel} must not import usePlanner or App`).not.toMatch(/(usePlanner|App)$/)
             }
@@ -62,7 +64,9 @@ describe('architecture boundaries', () => {
             state.set(node, 1)
             for (const dep of byPath.get(node) ?? []) {
                 if (state.get(dep) === 1) {
-                    const cycle = [...stack.slice(stack.indexOf(dep)), dep].map(f => relative(SRC, f).replace(/\\/g, '/'))
+                    const cycle = [...stack.slice(stack.indexOf(dep)), dep].map(f =>
+                        relative(SRC, f).replace(/\\/g, '/'),
+                    )
                     cycles.push(cycle.join(' -> '))
                 } else if (!state.has(dep)) {
                     dfs(dep, [...stack, dep])

@@ -48,12 +48,11 @@ describe('on-demand BRouter .rd5 tile pipeline', () => {
             const chunks: Buffer[] = []
             for await (const c of req) chunks.push(c as Buffer)
             const body = Buffer.concat(chunks).toString('utf8')
-            const required =
-                body.includes('ocean')
-                    ? ['W40_N30']
-                    : body.includes('cross')
-                      ? ['E15_N40', 'E20_N40']
-                      : ['E15_N40']
+            const required = body.includes('ocean')
+                ? ['W40_N30']
+                : body.includes('cross')
+                  ? ['E15_N40', 'E20_N40']
+                  : ['E15_N40']
             for (const tile of required) {
                 if (!existsSync(join(segmentsDir, `${tile}.rd5`))) {
                     res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' })
@@ -62,7 +61,11 @@ describe('on-demand BRouter .rd5 tile pipeline', () => {
                 }
             }
             res.writeHead(200, { 'Content-Type': 'application/vnd.geo+json' })
-            res.end(JSON.stringify({ features: [{ properties: { 'track-length': '1200' }, geometry: { coordinates: [] } }] }))
+            res.end(
+                JSON.stringify({
+                    features: [{ properties: { 'track-length': '1200' }, geometry: { coordinates: [] } }],
+                }),
+            )
         })
 
         const cdnPort = await listen(tileCdn)

@@ -1,4 +1,15 @@
-import { CalendarCheck, Check, ChevronDown, Download, Map as MapIcon, Pencil, Search, Trash2, Upload, X } from 'lucide-react'
+import {
+    CalendarCheck,
+    Check,
+    ChevronDown,
+    Download,
+    Map as MapIcon,
+    Pencil,
+    Search,
+    Trash2,
+    Upload,
+    X,
+} from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { date, hm, km } from '../lib/format'
 import { fromGpx, localDate } from '../lib/gpx'
@@ -73,7 +84,8 @@ export default function Tours({ tours, onChange, onDelete, onOpen, notify }: Pro
         }
         const stored = !added.length || (await onChange(added))
         if (problems.length) notify(problems.join(' '))
-        else if (stored) notify(added.length === 1 ? `„${added[0].name}“ importiert.` : `${added.length} Touren importiert.`)
+        else if (stored)
+            notify(added.length === 1 ? `„${added[0].name}“ importiert.` : `${added.length} Touren importiert.`)
     }
 
     return (
@@ -87,7 +99,9 @@ export default function Tours({ tours, onChange, onDelete, onOpen, notify }: Pro
                     <button
                         className="button"
                         disabled={!tours.length}
-                        onClick={() => saveFile(`touren-${localDate(new Date())}.json`, toBackup(tours), 'application/json')}
+                        onClick={() =>
+                            saveFile(`touren-${localDate(new Date())}.json`, toBackup(tours), 'application/json')
+                        }
                     >
                         <Download size={18} /> Backup
                     </button>
@@ -125,7 +139,12 @@ export default function Tours({ tours, onChange, onDelete, onOpen, notify }: Pro
                                 aria-label="Gespeicherte Touren durchsuchen"
                             />
                             {query && (
-                                <button type="button" className="icon" onClick={() => setQuery('')} aria-label="Suche leeren">
+                                <button
+                                    type="button"
+                                    className="icon"
+                                    onClick={() => setQuery('')}
+                                    aria-label="Suche leeren"
+                                >
                                     <X size={16} />
                                 </button>
                             )}
@@ -149,7 +168,13 @@ export default function Tours({ tours, onChange, onDelete, onOpen, notify }: Pro
 
             {!shown.length && (
                 <div className="empty">
-                    <p>{tours.length ? (query.trim() ? 'Keine passende Tour gefunden.' : 'Hier ist noch keine Tour.') : 'Noch keine Tour gespeichert.'}</p>
+                    <p>
+                        {tours.length
+                            ? query.trim()
+                                ? 'Keine passende Tour gefunden.'
+                                : 'Hier ist noch keine Tour.'
+                            : 'Noch keine Tour gespeichert.'}
+                    </p>
                     <p className="dim">
                         {query.trim()
                             ? 'Prüfe den Suchbegriff oder setze den Filter zurück.'
@@ -169,7 +194,14 @@ export default function Tours({ tours, onChange, onDelete, onOpen, notify }: Pro
 
             <ul className="tours">
                 {shown.map(t => (
-                    <TourCard key={t.id} tour={t} onChange={onChange} onDelete={onDelete} onOpen={onOpen} notify={notify} />
+                    <TourCard
+                        key={t.id}
+                        tour={t}
+                        onChange={onChange}
+                        onDelete={onDelete}
+                        onOpen={onOpen}
+                        notify={notify}
+                    />
                 ))}
             </ul>
         </main>
@@ -256,7 +288,10 @@ function TourCard({ tour, onChange, onDelete, onOpen, notify }: Omit<Props, 'tou
                                 aria-label={`Fahrt vom ${date(r)} entfernen`}
                                 onClick={() => {
                                     onChange([{ ...tour, rides: tour.rides.filter((_, k) => k !== i) }])
-                                    notify(`Fahrt vom ${date(r)} entfernt.`, { label: 'Rückgängig', run: () => onChange([tour]) })
+                                    notify(`Fahrt vom ${date(r)} entfernt.`, {
+                                        label: 'Rückgängig',
+                                        run: () => onChange([tour]),
+                                    })
                                 }}
                             >
                                 <X size={14} />
@@ -273,7 +308,14 @@ function TourCard({ tour, onChange, onDelete, onOpen, notify }: Omit<Props, 'tou
                         if (await onChange([{ ...tour, rides: [...tour.rides, day].sort() }])) setAsking(false)
                     }}
                 >
-                    <input type="date" aria-label="Gefahren am" required max={today} value={day} onChange={e => setDay(e.target.value)} />
+                    <input
+                        type="date"
+                        aria-label="Gefahren am"
+                        required
+                        max={today}
+                        value={day}
+                        onChange={e => setDay(e.target.value)}
+                    />
                     <button className="button primary">Eintragen</button>
                     <button type="button" className="button" onClick={() => setAsking(false)}>
                         Abbrechen
@@ -298,7 +340,12 @@ function TourCard({ tour, onChange, onDelete, onOpen, notify }: Omit<Props, 'tou
                     >
                         <Pencil size={18} />
                     </button>
-                    <button className="button icon" onClick={() => onDelete(tour)} aria-label={`${tour.name} löschen`} title="Löschen">
+                    <button
+                        className="button icon"
+                        onClick={() => onDelete(tour)}
+                        aria-label={`${tour.name} löschen`}
+                        title="Löschen"
+                    >
                         <Trash2 size={18} />
                     </button>
                 </div>

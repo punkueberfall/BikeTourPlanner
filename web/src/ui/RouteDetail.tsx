@@ -129,7 +129,10 @@ export default function RouteDetail({
     const destination = startPos && endPos && metres(startPos, endPos) > 400 ? placeNames[placeKey(endPos)] : undefined
 
     return (
-        <main className="detail" style={{ '--sky': `light-dark(${type.sky[0]}, ${type.sky[1]})` } as React.CSSProperties}>
+        <main
+            className="detail"
+            style={{ '--sky': `light-dark(${type.sky[0]}, ${type.sky[1]})` } as React.CSSProperties}
+        >
             <header className="detail-head">
                 <div className="wrap">
                     <a href={back}>
@@ -167,7 +170,10 @@ export default function RouteDetail({
                     <div>
                         <dd>{duration(total)}</dd>
                         <dt>
-                            geschätzt mit {ftp} W FTP{windOn && wind ? `, ${int(wind.speedKmh)} km/h ${windCompass(wind.fromDeg)}` : ', ohne Pausen'}
+                            geschätzt mit {ftp} W FTP
+                            {windOn && wind
+                                ? `, ${int(wind.speedKmh)} km/h ${windCompass(wind.fromDeg)}`
+                                : ', ohne Pausen'}
                         </dt>
                     </div>
                     <div>
@@ -190,7 +196,8 @@ export default function RouteDetail({
                                     onClick={() => {
                                         if (w.at !== undefined) setPosition(w.at)
                                         setSelectedWarningId(active ? null : w.id)
-                                        if (!active) heroWrap.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+                                        if (!active)
+                                            heroWrap.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
                                     }}
                                     title="Im Höhenprofil anzeigen"
                                 >
@@ -204,7 +211,11 @@ export default function RouteDetail({
                                             <span className="warning-km">km {dec((w.at * profile.step) / 1000)}</span>
                                         )}
                                         <span className="warning-src">
-                                            {w.source === 'tomtom' ? 'TomTom Live' : w.source === 'osm' ? 'OSM' : 'Open-Meteo'}
+                                            {w.source === 'tomtom'
+                                                ? 'TomTom Live'
+                                                : w.source === 'osm'
+                                                  ? 'OSM'
+                                                  : 'Open-Meteo'}
                                         </span>
                                     </span>
                                 </button>
@@ -212,7 +223,8 @@ export default function RouteDetail({
                         })}
                         {!tomtomLive && (
                             <p className="warning-note">
-                                Tipp: Mit optionalem <code>TOMTOM_API_KEY</code> am NAS werden zusätzlich tagesaktuelle Live-Vollsperrungen geprüft.
+                                Tipp: Mit optionalem <code>TOMTOM_API_KEY</code> am NAS werden zusätzlich tagesaktuelle
+                                Live-Vollsperrungen geprüft.
                             </p>
                         )}
                     </div>
@@ -233,10 +245,21 @@ export default function RouteDetail({
                         )}
                     </div>
                     <div>
-                        <h2>{climbs.length ? `${COUNT[climbs.length] ?? `${climbs.length} Anstiege`}, die zählen` : 'Rollen statt klettern'}</h2>
+                        <h2>
+                            {climbs.length
+                                ? `${COUNT[climbs.length] ?? `${climbs.length} Anstiege`}, die zählen`
+                                : 'Rollen statt klettern'}
+                        </h2>
                         <div className="power">
                             <label htmlFor="ftp">{ftp} W</label>
-                            <input id="ftp" type="range" min={120} max={420} value={ftp} onChange={e => setFtp(Number(e.target.value))} />
+                            <input
+                                id="ftp"
+                                type="range"
+                                min={120}
+                                max={420}
+                                value={ftp}
+                                onChange={e => setFtp(Number(e.target.value))}
+                            />
                             <label className="weight">
                                 Gewicht
                                 <input
@@ -249,7 +272,8 @@ export default function RouteDetail({
                                         const raw = e.target.value
                                         setWeightText(raw)
                                         const weight = Number(raw)
-                                        if (Number.isFinite(weight) && weight >= 40 && weight <= 160) onSettings({ weight })
+                                        if (Number.isFinite(weight) && weight >= 40 && weight <= 160)
+                                            onSettings({ weight })
                                     }}
                                     onBlur={() => setWeightText(String(settings.weight))}
                                 />
@@ -284,19 +308,25 @@ export default function RouteDetail({
                         {windSummary && wind && (
                             <div className="wind-card">
                                 <span>
-                                    <b>Hinweg:</b> {formatHalfWind(windSummary.stats.firstHalfHeadwindMs)} · <b>Rückweg:</b>{' '}
-                                    {formatHalfWind(windSummary.stats.secondHalfHeadwindMs)}
+                                    <b>Hinweg:</b> {formatHalfWind(windSummary.stats.firstHalfHeadwindMs)} ·{' '}
+                                    <b>Rückweg:</b> {formatHalfWind(windSummary.stats.secondHalfHeadwindMs)}
                                     {windSummary.deltaMin !== 0 &&
                                         ` (${windSummary.deltaMin > 0 ? `+${windSummary.deltaMin}` : windSummary.deltaMin} min vs. Windstille)`}
                                 </span>
                                 <span className="dim">
-                                    {wind.gustsKmh >= wind.speedKmh + 6 ? `Böen bis ${int(wind.gustsKmh)} km/h` : 'Gleichmäßiger Wind'}
-                                    {wind.precipitationMm > 0 ? ` · Niederschlag ${dec(wind.precipitationMm)} mm/h` : ' · trocken'}
+                                    {wind.gustsKmh >= wind.speedKmh + 6
+                                        ? `Böen bis ${int(wind.gustsKmh)} km/h`
+                                        : 'Gleichmäßiger Wind'}
+                                    {wind.precipitationMm > 0
+                                        ? ` · Niederschlag ${dec(wind.precipitationMm)} mm/h`
+                                        : ' · trocken'}
                                 </span>
                                 {windSummary.stats.preferReverse && (
                                     <span className="wind-tip">
                                         <ArrowLeftRight size={15} aria-hidden="true" />
-                                        <span>Tipp: Umgekehrt fahren bringt dir auf dem Rückweg spürbar mehr Rückenwind!</span>
+                                        <span>
+                                            Tipp: Umgekehrt fahren bringt dir auf dem Rückweg spürbar mehr Rückenwind!
+                                        </span>
                                         {onReverse && (
                                             <button type="button" className="link wind-reverse" onClick={onReverse}>
                                                 Richtung umkehren
@@ -312,17 +342,28 @@ export default function RouteDetail({
                                 const summitName = placeNames[placeKey(profile.position[c.to])]
                                 return (
                                     <li key={c.from}>
-                                        <button onPointerEnter={() => setPosition(c.from)} onFocus={() => setPosition(c.from)} onClick={() => setPosition(c.to)}>
+                                        <button
+                                            onPointerEnter={() => setPosition(c.from)}
+                                            onFocus={() => setPosition(c.from)}
+                                            onClick={() => setPosition(c.to)}
+                                        >
                                             <span>
                                                 <b>
-                                                    {summitName ? `${i + 1}. ${summitName}` : `Anstieg ${i + 1}`}, ab km {dec((c.from * profile.step) / 1000)}
+                                                    {summitName ? `${i + 1}. ${summitName}` : `Anstieg ${i + 1}`}, ab km{' '}
+                                                    {dec((c.from * profile.step) / 1000)}
                                                 </b>
                                                 <span>
-                                                    {km(c.length)}, {hm(c.gain)}, {dec(c.grade)} %, oben auf {int(profile.elevation[c.to])} m
+                                                    {km(c.length)}, {hm(c.gain)}, {dec(c.grade)} %, oben auf{' '}
+                                                    {int(profile.elevation[c.to])} m
                                                 </span>
                                             </span>
                                             <span className="where" aria-hidden="true">
-                                                <i style={{ left: percentOf(c.from, last), width: percentOf(c.to - c.from, last) }} />
+                                                <i
+                                                    style={{
+                                                        left: percentOf(c.from, last),
+                                                        width: percentOf(c.to - c.from, last),
+                                                    }}
+                                                />
                                             </span>
                                             <span className="num">{duration(seconds)}</span>
                                         </button>
@@ -343,8 +384,8 @@ export default function RouteDetail({
                         {route.facts && (
                             <p className="dim">
                                 {route.facts.cycleway !== undefined && `${percent(route.facts.cycleway)} Radweg, `}
-                                {percent(route.facts.network)} auf ausgeschilderten Radrouten, {percent(route.facts.busy)} auf
-                                Landes- und Bundesstraßen.
+                                {percent(route.facts.network)} auf ausgeschilderten Radrouten,{' '}
+                                {percent(route.facts.busy)} auf Landes- und Bundesstraßen.
                             </p>
                         )}
                     </div>
@@ -358,7 +399,8 @@ export default function RouteDetail({
                         </button>
                     )}
                     <p className="dim">
-                        Komoot und Garmin nehmen Strecken nur als Datei an. Die App lädt sie und öffnet die passende Importseite.
+                        Komoot und Garmin nehmen Strecken nur als Datei an. Die App lädt sie und öffnet die passende
+                        Importseite.
                     </p>
                 </div>
             </section>

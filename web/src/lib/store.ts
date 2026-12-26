@@ -22,7 +22,8 @@ export interface Tour {
 export const storedWays = (t: { ways?: WaysId; quiet?: boolean }): WaysId => t.ways ?? (t.quiet ? 'quiet' : 'any')
 
 /** crypto.randomUUID only exists on HTTPS and localhost, but the app may run on a NAS over plain HTTP. */
-export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
+export const newId = () =>
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
 
 let opened: Promise<IDBDatabase> | undefined
 function database(): Promise<IDBDatabase> {

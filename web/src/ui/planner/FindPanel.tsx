@@ -183,10 +183,13 @@ export function FindPanel({
                                 <MiniProfile coords={s.route.coords} />
                                 <b>Richtung {compass(s.heading)}</b>
                                 <span>
-                                    {km(s.route.distance)}, {hm(s.route.ascend)}, {duration(suggestionMeta[i]?.seconds ?? 0)}
+                                    {km(s.route.distance)}, {hm(s.route.ascend)},{' '}
+                                    {duration(suggestionMeta[i]?.seconds ?? 0)}
                                 </span>
                                 <span className="dim">
-                                    {[reason(s, type.id, ways), suggestionMeta[i]?.windNote].filter(Boolean).join(' · ')}
+                                    {[reason(s, type.id, ways), suggestionMeta[i]?.windNote]
+                                        .filter(Boolean)
+                                        .join(' · ')}
                                 </span>
                             </button>
                         </li>

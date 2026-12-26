@@ -32,9 +32,9 @@ describe('climb approaches & pass detection', () => {
         }
         const southSide: ClimbApproach = {
             fromHeading: 180,
-            start: [15.52, 47.20],
+            start: [15.52, 47.2],
             summit,
-            coords: [[15.52, 47.20], [15.52, 47.215], [15.52, 47.228], summit],
+            coords: [[15.52, 47.2], [15.52, 47.215], [15.52, 47.228], summit],
             length: 4100,
             gain: 260,
             grade: 6.3,

@@ -121,7 +121,14 @@ function airDensity(tempC?: number): number {
  * Speed in m/s at which the power is used up by gravity, rolling and air resistance.
  * `headwindMs` is positive for headwind and negative for tailwind.
  */
-export function speedAt(power: number, grade: number, mass: number, crr: number, headwindMs = 0, tempC?: number): number {
+export function speedAt(
+    power: number,
+    grade: number,
+    mass: number,
+    crr: number,
+    headwindMs = 0,
+    tempC?: number,
+): number {
     const slope = mass * GRAVITY * (grade + crr)
     const drag = 0.5 * airDensity(tempC) * CDA
     let lo = 0.5
@@ -138,11 +145,17 @@ export function speedAt(power: number, grade: number, mass: number, crr: number,
 function segmentBearingDeg(a: [number, number], b: [number, number]): number {
     const dx = (b[0] - a[0]) * Math.cos(((a[1] + b[1]) / 2) * RAD)
     const dy = b[1] - a[1]
-    return ((Math.atan2(dx, dy) / RAD) + 360) % 360
+    return (Math.atan2(dx, dy) / RAD + 360) % 360
 }
 
 /** Seconds since the start at every sample, without breaks. */
-export function rideTimes(profile: Profile, rider: Rider, effort: number, crr: number, wind?: WindConditions): number[] {
+export function rideTimes(
+    profile: Profile,
+    rider: Rider,
+    effort: number,
+    crr: number,
+    wind?: WindConditions,
+): number[] {
     const { step, elevation: e, position } = profile
     const times = [0]
     for (let i = 1; i < e.length; i++) {
@@ -155,7 +168,10 @@ export function rideTimes(profile: Profile, rider: Rider, effort: number, crr: n
             // wind.fromDeg == bearing means pure headwind (+speedMs)
             headwindMs = wind.speedMs * Math.cos((wind.fromDeg - bearing) * RAD)
         }
-        times.push(times[i - 1] + step / speedAt(rider.ftp * share, grade, rider.weight + BIKE_KG, crr, headwindMs, wind?.tempC))
+        times.push(
+            times[i - 1] +
+                step / speedAt(rider.ftp * share, grade, rider.weight + BIKE_KG, crr, headwindMs, wind?.tempC),
+        )
     }
     return times
 }

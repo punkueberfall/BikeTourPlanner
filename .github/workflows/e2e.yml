@@ -1,0 +1,87 @@
+name: E2E (BRouter + Headless Chrome)
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly Monday 04:15 UTC against live BRouter 1.7.11 + E15_N45 tile
+    - cron: '15 4 * * 1'
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Cache BRouter 1.7.11 & E15_N45 tile
+        id: brouter-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            routing/vendor/brouter-1.7.11
+            routing/data/segments/E15_N45.rd5
+          key: brouter-1.7.11-E15_N45-v1
+
+      - name: Download BRouter 1.7.11 & E15_N45 tile
+        if: steps.brouter-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p routing/vendor routing/data/segments
+          wget -q https://github.com/abrensch/brouter/releases/download/v1.7.11/brouter-1.7.11.zip -O routing/vendor/brouter.zip
+          echo "d90c0849020d93bec4e0c194f5904b65b768db7a1af72cac3390d9cde7b2693e  routing/vendor/brouter.zip" | sha256sum -c
+          unzip -q routing/vendor/brouter.zip -d routing/vendor
+          rm -f routing/vendor/brouter.zip
+          cp routing/vendor/brouter-1.7.11/profiles2/lookups.dat routing/profiles/lookups.dat
+          curl -fsS --retry 3 -o routing/data/segments/E15_N45.rd5 https://brouter.de/brouter/segments4/E15_N45.rd5
+
+      - name: Ensure lookups.dat alongside ride.brf
+        run: cp routing/vendor/brouter-1.7.11/profiles2/lookups.dat routing/profiles/lookups.dat
+
+      - name: Start local BRouter server
+        run: |
+          nohup java -Xmx1g -DusePOSTRequests=true -DmaxRunningTime=15 -DmemoryClass=64 \
+            -cp routing/vendor/brouter-1.7.11/brouter-1.7.11-all.jar \
+            btools.server.RouteServer routing/data/segments routing/profiles routing/profiles 17777 64 > /tmp/brouter.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:17777/robots.txt >/dev/null 2>&1; then
+              echo "BRouter ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/brouter.log
+          exit 1
+
+      - name: Install & build web app
+        working-directory: web
+        run: |
+          npm ci --no-fund --no-audit
+          npm run build
+
+      - name: Run live BRouter integration tests
+        working-directory: web
+        run: npm run test:live
+
+      - name: Run headless Chrome E2E suite (check.mjs)
+        working-directory: web
+        env:
+          CI: 'true'
+          CHROME_PATH: /usr/bin/google-chrome
+          APP_URL: http://127.0.0.1:3000
+        run: |
+          nohup npm run preview > /tmp/preview.log 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          npm run check

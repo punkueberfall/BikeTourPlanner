@@ -7,7 +7,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { normalizeTomTomIncidents, parseBbox } from '../../nas/closures.mjs'
 // @ts-expect-error plain ESM module in nas/
 import { createSyncServer } from '../../nas/sync.mjs'
-import { clearClosureCache, matchIncidentsToRoute, nearestProfileIndex, parseSeasonalClosure } from '../src/lib/closures'
+import {
+    clearClosureCache,
+    matchIncidentsToRoute,
+    nearestProfileIndex,
+    parseSeasonalClosure,
+} from '../src/lib/closures'
 
 afterEach(() => {
     vi.unstubAllGlobals()
@@ -20,8 +25,12 @@ describe('pass & road closure checks', () => {
         const summer = new Date('2026-07-15T12:00:00Z')
         expect(parseSeasonalClosure('no @ (Nov-May)', winter)).toMatchObject({ active: true, snowOnly: false })
         expect(parseSeasonalClosure('no @ (Nov-May)', summer)).toMatchObject({ active: false, snowOnly: false })
-        expect(parseSeasonalClosure('no @ (Oct 15-May 15)', new Date('2026-10-10T12:00:00Z'))).toMatchObject({ active: false })
-        expect(parseSeasonalClosure('no @ (Oct 15-May 15)', new Date('2026-10-20T12:00:00Z'))).toMatchObject({ active: true })
+        expect(parseSeasonalClosure('no @ (Oct 15-May 15)', new Date('2026-10-10T12:00:00Z'))).toMatchObject({
+            active: false,
+        })
+        expect(parseSeasonalClosure('no @ (Oct 15-May 15)', new Date('2026-10-20T12:00:00Z'))).toMatchObject({
+            active: true,
+        })
         expect(parseSeasonalClosure('no @ snow', winter)).toMatchObject({ active: false, snowOnly: true })
         expect(parseSeasonalClosure('yes @ (Jun-Sep)', winter)).toBeNull()
     })
@@ -34,7 +43,16 @@ describe('pass & road closure checks', () => {
         ]
         const matched = matchIncidentsToRoute(
             [
-                { id: 'hit', category: 'closed', title: 'Wintersperre', detail: 'L316', coords: [[15.4502, 47.1001], [15.452, 47.1001]] },
+                {
+                    id: 'hit',
+                    category: 'closed',
+                    title: 'Wintersperre',
+                    detail: 'L316',
+                    coords: [
+                        [15.4502, 47.1001],
+                        [15.452, 47.1001],
+                    ],
+                },
                 { id: 'far', category: 'closed', title: 'Andere Straße', detail: 'B67', coords: [[15.45, 47.15]] },
             ],
             route,
@@ -51,7 +69,13 @@ describe('pass & road closure checks', () => {
         const normalized = normalizeTomTomIncidents({
             incidents: [
                 {
-                    geometry: { type: 'LineString', coordinates: [[15.4, 47.2], [15.42, 47.21]] },
+                    geometry: {
+                        type: 'LineString',
+                        coordinates: [
+                            [15.4, 47.2],
+                            [15.42, 47.21],
+                        ],
+                    },
                     properties: {
                         id: 'inc-1',
                         iconCategory: 8,
@@ -69,7 +93,10 @@ describe('pass & road closure checks', () => {
                 category: 'closed',
                 title: 'Wintersperre',
                 detail: 'B64 · Passail – Rechberg',
-                coords: [[15.4, 47.2], [15.42, 47.21]],
+                coords: [
+                    [15.4, 47.2],
+                    [15.42, 47.21],
+                ],
             },
         ])
     })

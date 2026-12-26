@@ -153,7 +153,9 @@
     line-height: 28px;
     text-align: center;
     box-shadow: 0 0 0 1px color-mix(in oklab, var(--rule) 75%, transparent);
-    transition: box-shadow 0.15s ease, transform 0.12s ease;
+    transition:
+        box-shadow 0.15s ease,
+        transform 0.12s ease;
 }
 .types svg {
     width: 100%;
@@ -249,7 +251,8 @@
     display: grid;
     height: 36px;
     align-items: center;
-    background: linear-gradient(color-mix(in oklab, var(--ink) 25%, transparent) 0 0) 50% 50% / calc(100% - 12px) 6px no-repeat;
+    background: linear-gradient(color-mix(in oklab, var(--ink) 25%, transparent) 0 0) 50% 50% / calc(100% - 12px) 6px
+        no-repeat;
 }
 .dual::before {
     content: '';
@@ -320,7 +323,9 @@
     border-radius: 50%;
     background: #c43c1c;
     color: #fff;
-    font: 600 14px/1 Barlow, sans-serif;
+    font:
+        600 14px/1 Barlow,
+        sans-serif;
 }
 .points i.first {
     background: #00796f;
@@ -558,7 +563,9 @@
     padding: 10px;
     border-radius: 12px;
     background: var(--deep);
-    box-shadow: 0 0 0 1px #ffffff3d, 0 8px 28px #0007;
+    box-shadow:
+        0 0 0 1px #ffffff3d,
+        0 8px 28px #0007;
 }
 .menu .buttons .button {
     justify-content: flex-start;

@@ -174,7 +174,15 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
         } else {
             setSearchWind(null)
         }
-        const wanted: Search = { start: from, typeId: state.typeId, shape, length, ascend, ways: state.ways, wind: liveWind }
+        const wanted: Search = {
+            start: from,
+            typeId: state.typeId,
+            shape,
+            length,
+            ascend,
+            ways: state.ways,
+            wind: liveWind,
+        }
         try {
             const result = await suggest(wanted, controller.signal, (done, total) => setProgress([done, total]))
             setFound({ list: result, search: wanted })
@@ -226,7 +234,8 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
             const found = await findApproaches(point, state.typeId, state.ways, controller.signal)
             if (!controller.signal.aborted) {
                 setApproaches(found)
-                if (!found.length) notify('Keine größeren Anstiegs-Auffahrten (≥ 50 Hm, ≥ 3 %) zu diesem Punkt gefunden.')
+                if (!found.length)
+                    notify('Keine größeren Anstiegs-Auffahrten (≥ 50 Hm, ≥ 3 %) zu diesem Punkt gefunden.')
             }
         } catch {
             if (!controller.signal.aborted) notify('Auffahrten konnten gerade nicht geladen werden.')
@@ -298,7 +307,10 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
     return (
         <main className="planner">
             {sheet && <div className="sheet-scrim" aria-hidden="true" onClick={() => setSheet(false)} />}
-            <aside className={`panel ${sheet ? 'open' : ''}`} style={{ '--sky': `light-dark(${type.sky[0]}, ${type.sky[1]})` } as React.CSSProperties}>
+            <aside
+                className={`panel ${sheet ? 'open' : ''}`}
+                style={{ '--sky': `light-dark(${type.sky[0]}, ${type.sky[1]})` } as React.CSSProperties}
+            >
                 <button className="sheet-bar" aria-expanded={sheet} onClick={() => setSheet(!sheet)}>
                     <span>
                         <b>{type.name}</b> {WAYS.find(w => w.id === state.ways)!.name}
@@ -321,7 +333,10 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                         <legend>Was fährst du?</legend>
                         <div>
                             {RIDE_TYPES.map(t => (
-                                <label key={t.id} style={{ '--sky': `light-dark(${t.sky[0]}, ${t.sky[1]})` } as React.CSSProperties}>
+                                <label
+                                    key={t.id}
+                                    style={{ '--sky': `light-dark(${t.sky[0]}, ${t.sky[1]})` } as React.CSSProperties}
+                                >
                                     <input
                                         type="radio"
                                         name="type"
@@ -440,23 +455,48 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                     >
                         {tab === 'draw' && (
                             <div className="map-tools icon-row" role="group" aria-label="Strecke bearbeiten">
-                                <button className="icon" onClick={planner.undo} disabled={!state.past.length} title="Rückgängig (Strg+Z)">
+                                <button
+                                    className="icon"
+                                    onClick={planner.undo}
+                                    disabled={!state.past.length}
+                                    title="Rückgängig (Strg+Z)"
+                                >
                                     <Undo2 size={20} />
                                     <span className="sr">Zurück</span>
                                 </button>
-                                <button className="icon" onClick={planner.redo} disabled={!state.future.length} title="Wiederholen (Strg+Umschalt+Z)">
+                                <button
+                                    className="icon"
+                                    onClick={planner.redo}
+                                    disabled={!state.future.length}
+                                    title="Wiederholen (Strg+Umschalt+Z)"
+                                >
                                     <Redo2 size={20} />
                                     <span className="sr">Vor</span>
                                 </button>
-                                <button className="icon" onClick={planner.reverse} disabled={!state.route} title="Fahrtrichtung umkehren">
+                                <button
+                                    className="icon"
+                                    onClick={planner.reverse}
+                                    disabled={!state.route}
+                                    title="Fahrtrichtung umkehren"
+                                >
                                     <ArrowLeftRight size={20} />
                                     <span className="sr">Umkehren</span>
                                 </button>
-                                <button className="icon" onClick={() => planner.addStroke([first])} disabled={!open} title="Runde schließen: zurück zum Start">
+                                <button
+                                    className="icon"
+                                    onClick={() => planner.addStroke([first])}
+                                    disabled={!open}
+                                    title="Runde schließen: zurück zum Start"
+                                >
                                     <Repeat size={20} />
                                     <span className="sr">Zurück zum Start</span>
                                 </button>
-                                <button className="icon" onClick={planner.clear} disabled={!state.strokes.length} title="Neue Strecke beginnen">
+                                <button
+                                    className="icon"
+                                    onClick={planner.clear}
+                                    disabled={!state.strokes.length}
+                                    title="Neue Strecke beginnen"
+                                >
                                     <Trash2 size={20} />
                                     <span className="sr">Leeren</span>
                                 </button>
@@ -486,13 +526,17 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                         <p>
                             <b>{state.error}</b>
                         </p>
-                        {state.offline && <p>Ohne ihn gibt es keine neuen Strecken. Gespeicherte Touren gehen trotzdem.</p>}
+                        {state.offline && (
+                            <p>Ohne ihn gibt es keine neuen Strecken. Gespeicherte Touren gehen trotzdem.</p>
+                        )}
                         <button className="button" onClick={planner.retry}>
                             <RefreshCw size={18} /> Nochmal versuchen
                         </button>
                     </div>
                 )}
-                {(state.routing || searching) && <div className="working" role="status" aria-label="Strecke wird berechnet" />}
+                {(state.routing || searching) && (
+                    <div className="working" role="status" aria-label="Strecke wird berechnet" />
+                )}
                 {slowRouting && !state.error && (
                     <p className="map-working-note" role="status">
                         Berechne Strecke — neue Kartenregion wird ggf. automatisch geladen …
@@ -500,7 +544,11 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                 )}
             </div>
             {state.route && analysis && (
-                <section className={`dock result ${state.routing ? 'stale' : ''}`} aria-label="Ergebnis" aria-busy={state.routing}>
+                <section
+                    className={`dock result ${state.routing ? 'stale' : ''}`}
+                    aria-label="Ergebnis"
+                    aria-busy={state.routing}
+                >
                     <RouteHero
                         analysis={analysis}
                         typeId={state.typeId}
@@ -552,7 +600,8 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                                 onChange={e => planner.setName(e.target.value)}
                             />
                             <button className="button primary" disabled={state.routing}>
-                                {isSaved ? <Check size={18} /> : <Save size={18} />} {isSaved ? 'Gespeichert' : 'Speichern'}
+                                {isSaved ? <Check size={18} /> : <Save size={18} />}{' '}
+                                {isSaved ? 'Gespeichert' : 'Speichern'}
                             </button>
                             <a className="button" href="#/strecke" title="Streckenprofil und Anstiege">
                                 <Mountain size={18} /> <span>Profil</span>
@@ -566,7 +615,11 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                                 <summary className="button" title="Exportieren">
                                     <Share size={18} /> <span>Export</span>
                                 </summary>
-                                <ExportButtons name={state.name || `${type.name} ${km(state.route.distance)}`} route={state.route} notify={notify} />
+                                <ExportButtons
+                                    name={state.name || `${type.name} ${km(state.route.distance)}`}
+                                    route={state.route}
+                                    notify={notify}
+                                />
                             </details>
                         </form>
                     </div>

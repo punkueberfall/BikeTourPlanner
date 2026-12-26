@@ -3,7 +3,16 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { nearestProfileIndex, type RouteWarning } from '../lib/closures'
 import { dec, duration, int, km } from '../lib/format'
 import { placeKey } from '../lib/places'
-import { buildProfile, findClimbs, minMax, rideTimes, type Climb, type Profile, type Rider, type WindConditions } from '../lib/profile'
+import {
+    buildProfile,
+    findClimbs,
+    minMax,
+    rideTimes,
+    type Climb,
+    type Profile,
+    type Rider,
+    type WindConditions,
+} from '../lib/profile'
 import { rideType } from '../lib/rideTypes'
 import { metres, type Route } from '../lib/routing'
 
@@ -97,14 +106,14 @@ export default function RouteHero({
         const left = height < 200 ? 72 : pad
         const x = (i: number) => left + (i / last) * (width - left - pad)
         const y = (v: number) => ground - ((v - low) / span) * height * 0.48
-        const path = (f: (i: number) => number) =>
-            e.map((_, i) => `${x(i).toFixed(1)} ${f(i).toFixed(1)}`).join('L')
+        const path = (f: (i: number) => number) => e.map((_, i) => `${x(i).toFixed(1)} ${f(i).toFixed(1)}`).join('L')
         const ridge = (lift: number, scale: number, shift: number) => {
             const n = 60
-            const at = (k: number) => e[Math.round((((k / n + shift) % 1) + 1) % 1 * last)]
+            const at = (k: number) => e[Math.round(((((k / n + shift) % 1) + 1) % 1) * last)]
             const points = Array.from(
                 { length: n + 1 },
-                (_, k) => `${((k / n) * width).toFixed(1)} ${(height * lift - ((at(k) - low) / span) * height * scale - Math.sin(k * 0.9) * 5).toFixed(1)}`,
+                (_, k) =>
+                    `${((k / n) * width).toFixed(1)} ${(height * lift - ((at(k) - low) / span) * height * scale - Math.sin(k * 0.9) * 5).toFixed(1)}`,
             )
             return `M0 ${height}L${points.join('L')}L${width} ${height}Z`
         }
@@ -146,7 +155,8 @@ export default function RouteHero({
     const { x, y } = scene
     const grade = gradeAt(profile, at)
     const activeClimb = climbs.find(c => at >= c.from && at <= c.to)
-    const activeClimbName = activeClimb && placeNames ? placeNames[placeKey(profile.position[activeClimb.to])] : undefined
+    const activeClimbName =
+        activeClimb && placeNames ? placeNames[placeKey(profile.position[activeClimb.to])] : undefined
     const readout = [
         activeClimbName,
         `km ${dec((at * step) / 1000)}`,
@@ -157,7 +167,15 @@ export default function RouteHero({
 
     const angle = Math.max(
         -32,
-        Math.min(32, (Math.atan2(y(e[Math.min(last, at + 3)]) - y(e[Math.max(0, at - 3)]), x(Math.min(last, at + 3)) - x(Math.max(0, at - 3))) * 180) / Math.PI),
+        Math.min(
+            32,
+            (Math.atan2(
+                y(e[Math.min(last, at + 3)]) - y(e[Math.max(0, at - 3)]),
+                x(Math.min(last, at + 3)) - x(Math.max(0, at - 3)),
+            ) *
+                180) /
+                Math.PI,
+        ),
     )
     const small = height < 200
     const [day, night] = rideType(typeId).sky
@@ -265,7 +283,14 @@ export default function RouteHero({
                             return
                         }
                         const jump = { ArrowRight: 1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[ev.key]
-                        const next = ev.key === 'Home' ? 0 : ev.key === 'End' ? last : jump ? at + jump * Math.ceil(last / 100) : null
+                        const next =
+                            ev.key === 'Home'
+                                ? 0
+                                : ev.key === 'End'
+                                  ? last
+                                  : jump
+                                    ? at + jump * Math.ceil(last / 100)
+                                    : null
                         if (next === null) return
                         ev.preventDefault()
                         onPosition(Math.min(last, Math.max(0, next)))
@@ -282,7 +307,10 @@ export default function RouteHero({
                         <path
                             key={c.from}
                             className="hero-climb"
-                            d={`M${e.slice(c.from, c.to + 1).map((v, k) => `${x(c.from + k).toFixed(1)} ${y(v).toFixed(1)}`).join('L')}`}
+                            d={`M${e
+                                .slice(c.from, c.to + 1)
+                                .map((v, k) => `${x(c.from + k).toFixed(1)} ${y(v).toFixed(1)}`)
+                                .join('L')}`}
                         />
                     ))}
                     {climbs.map((c, i) => {
@@ -309,7 +337,13 @@ export default function RouteHero({
                                 className={`hero-warning hero-warning-${m.warning.severity} ${isActive ? 'active' : ''}`}
                                 aria-hidden="true"
                             >
-                                <line className="hero-warning-stem" x1={m.mx} y1={m.my + 3} x2={m.mx} y2={m.badgeY - r} />
+                                <line
+                                    className="hero-warning-stem"
+                                    x1={m.mx}
+                                    y1={m.my + 3}
+                                    x2={m.mx}
+                                    y2={m.badgeY - r}
+                                />
                                 <circle className="hero-warning-dot" cx={m.mx} cy={m.my} r={small ? 3.5 : 4.5} />
                                 {isActive && <circle className="hero-warning-halo" cx={m.mx} cy={m.badgeY} r={r + 5} />}
                                 <circle className="hero-warning-pin" cx={m.mx} cy={m.badgeY} r={r} />
@@ -320,7 +354,11 @@ export default function RouteHero({
                         )
                     })}
                     {!climbs.length && Math.abs(x(scene.peak) - x(at)) > 60 && (
-                        <text className="hero-peak" x={Math.min(width - 40, Math.max(40, x(scene.peak)))} y={y(scene.top) - 12}>
+                        <text
+                            className="hero-peak"
+                            x={Math.min(width - 40, Math.max(40, x(scene.peak)))}
+                            y={y(scene.top) - 12}
+                        >
                             {int(scene.top)} m
                         </text>
                     )}

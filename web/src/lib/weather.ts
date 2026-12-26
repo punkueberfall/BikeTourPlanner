@@ -50,7 +50,7 @@ const RAD = Math.PI / 180
 function segmentBearingDeg(a: [number, number], b: [number, number]): number {
     const dx = (b[0] - a[0]) * Math.cos(((a[1] + b[1]) / 2) * RAD)
     const dy = b[1] - a[1]
-    return ((Math.atan2(dx, dy) / RAD) + 360) % 360
+    return (Math.atan2(dx, dy) / RAD + 360) % 360
 }
 
 /**
@@ -62,7 +62,13 @@ export function analyzeWind(profile: Pick<Profile, 'position'>, wind: WindCondit
     const pts = profile.position
     const segs = pts.length - 1
     if (segs <= 0 || wind.speedMs <= 0) {
-        return { firstHalfHeadwindMs: 0, secondHalfHeadwindMs: 0, headwindShare: 0, tailwindShare: 0, preferReverse: false }
+        return {
+            firstHalfHeadwindMs: 0,
+            secondHalfHeadwindMs: 0,
+            headwindShare: 0,
+            tailwindShare: 0,
+            preferReverse: false,
+        }
     }
     const mid = Math.floor(segs / 2)
     let firstSum = 0
@@ -132,9 +138,7 @@ export function analyzeWind(profile: Pick<Profile, 'position'>, wind: WindCondit
     //       - For a **loop where the first/second half aren't symmetric in length** (e.g. direct flat valley out, twisty longer climb back), reversing shifts the wind balance between halves: `reversedHome = -firstHalfHeadwindMs` vs `forwardHome = secondHalfHeadwindMs`!
     const reversedHomeHeadwindMs = -firstHalfHeadwindMs
     const preferReverse =
-        wind.speedMs >= 2.2 &&
-        secondHalfHeadwindMs > 0.6 &&
-        reversedHomeHeadwindMs < secondHalfHeadwindMs - 0.8
+        wind.speedMs >= 2.2 && secondHalfHeadwindMs > 0.6 && reversedHomeHeadwindMs < secondHalfHeadwindMs - 0.8
     return {
         firstHalfHeadwindMs,
         secondHalfHeadwindMs,

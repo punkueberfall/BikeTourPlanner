@@ -27,27 +27,46 @@ export interface RawIncident {
 }
 
 const MONTHS: Record<string, number> = {
-    jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
-    jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+    jan: 1,
+    feb: 2,
+    mar: 3,
+    apr: 4,
+    may: 5,
+    jun: 6,
+    jul: 7,
+    aug: 8,
+    sep: 9,
+    oct: 10,
+    nov: 11,
+    dec: 12,
 }
 
 /**
  * Evaluates an OSM conditional restriction like `no @ (Nov-May)` or `no @ (Oct 15-May 15)`
  * against `now`. Returns `{ active, label }` if a closure rule is recognized.
  */
-export function parseSeasonalClosure(expr: string, now = new Date()): { active: boolean; snowOnly: boolean; label: string } | null {
+export function parseSeasonalClosure(
+    expr: string,
+    now = new Date(),
+): { active: boolean; snowOnly: boolean; label: string } | null {
     const clean = expr.trim()
     if (!/\b(no|private|destination)\b/i.test(clean)) return null
     const at = clean.indexOf('@')
     if (at < 0) return null
-    const cond = clean.slice(at + 1).replace(/[()]/g, '').trim()
+    const cond = clean
+        .slice(at + 1)
+        .replace(/[()]/g, '')
+        .trim()
     if (!cond) return null
 
     if (/\bsnow\b|\bwinter\b/i.test(cond) && !/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i.test(cond)) {
         return { active: false, snowOnly: true, label: cond }
     }
 
-    const m = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:\s+(\d{1,2}))?\s*-\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:\s+(\d{1,2}))?\b/i.exec(cond)
+    const m =
+        /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:\s+(\d{1,2}))?\s*-\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:\s+(\d{1,2}))?\b/i.exec(
+            cond,
+        )
     if (!m) return null
     const startM = MONTHS[m[1].toLowerCase()]
     const startD = m[2] ? Number(m[2]) : 1
@@ -210,7 +229,8 @@ async function fetchOsmSeasonalWarnings(
                 })
                 continue
             }
-            const condExpr = tags['bicycle:conditional'] ?? tags['access:conditional'] ?? tags['motor_vehicle:conditional']
+            const condExpr =
+                tags['bicycle:conditional'] ?? tags['access:conditional'] ?? tags['motor_vehicle:conditional']
             if (!condExpr) continue
             const parsed = parseSeasonalClosure(condExpr, now)
             if (!parsed) continue
@@ -316,7 +336,8 @@ export async function checkRouteClosures(
     if (hit && Date.now() - hit.at < CLIENT_CACHE_MS) return hit.report
 
     let peakIdx = 0
-    for (let i = 1; i < profile.elevation.length; i++) if (profile.elevation[i] > profile.elevation[peakIdx]) peakIdx = i
+    for (let i = 1; i < profile.elevation.length; i++)
+        if (profile.elevation[i] > profile.elevation[peakIdx]) peakIdx = i
     const peakPoint = points[peakIdx]
     const peakElev = profile.elevation[peakIdx]
 

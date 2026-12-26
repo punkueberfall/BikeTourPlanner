@@ -3,7 +3,17 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { date, duration, hm, int, km } from '../lib/format'
 import { localDate } from '../lib/gpx'
 import { rideType } from '../lib/rideTypes'
-import { byMonth, byType, ridesOf, runningTotal, surfaceMix, totals, yearsOf, type Metric, type Ride } from '../lib/stats'
+import {
+    byMonth,
+    byType,
+    ridesOf,
+    runningTotal,
+    surfaceMix,
+    totals,
+    yearsOf,
+    type Metric,
+    type Ride,
+} from '../lib/stats'
 import type { Settings, Tour } from '../lib/store'
 import { SurfaceBar } from './bits'
 import { useWidth } from './RouteHero'
@@ -26,8 +36,8 @@ export default function Analytics({ tours, settings }: { tours: Tour[]; settings
                 <div className="empty">
                     <p>Noch keine Fahrt eingetragen.</p>
                     <p className="dim">
-                        Markiere eine gespeicherte Tour als gefahren oder lade aufgezeichnete GPX-Dateien. Dann siehst du hier
-                        Kilometer, Höhenmeter und deine Rekorde.
+                        Markiere eine gespeicherte Tour als gefahren oder lade aufgezeichnete GPX-Dateien. Dann siehst
+                        du hier Kilometer, Höhenmeter und deine Rekorde.
                     </p>
                     <a className="button primary" href="#/touren">
                         Zu meinen Touren
@@ -135,7 +145,11 @@ export default function Analytics({ tours, settings }: { tours: Tour[]; settings
                             <li key={t.typeId}>
                                 <span>{rideType(t.typeId).name}</span>
                                 <span className="hbar">
-                                    <i style={{ width: `${(t.totals[metric] / Math.max(1, ...types.map(x => x.totals[metric]))) * 100}%` }} />
+                                    <i
+                                        style={{
+                                            width: `${(t.totals[metric] / Math.max(1, ...types.map(x => x.totals[metric]))) * 100}%`,
+                                        }}
+                                    />
                                 </span>
                                 <span>{show(metric, t.totals[metric])}</span>
                             </li>
@@ -182,7 +196,17 @@ export function axisStep(max: number): number {
 const axisLabel = (metric: Metric, v: number) => int(metric === 'distance' ? v / 1000 : v)
 
 /** The running total of the year as a mountain; last year stands behind it. */
-function YearClimb({ rides, year, metric, children }: { rides: Ride[]; year: number; metric: Metric; children: ReactNode }) {
+function YearClimb({
+    rides,
+    year,
+    metric,
+    children,
+}: {
+    rides: Ride[]
+    year: number
+    metric: Metric
+    children: ReactNode
+}) {
     const [box, width] = useWidth<HTMLDivElement>()
     const [hover, setHover] = useState<number | null>(null)
     const height = width < 700 ? 240 : 320
@@ -226,7 +250,15 @@ function YearClimb({ rides, year, metric, children }: { rides: Ride[]; year: num
                         aria-valuemax={364}
                         aria-valuenow={at ?? now.length - 1}
                         aria-valuetext={read(at ?? now.length - 1).join(', ')}
-                        onPointerMove={e => setHover(Math.round(((e.clientX - e.currentTarget.getBoundingClientRect().left - pad) / (width - 2 * pad)) * 365))}
+                        onPointerMove={e =>
+                            setHover(
+                                Math.round(
+                                    ((e.clientX - e.currentTarget.getBoundingClientRect().left - pad) /
+                                        (width - 2 * pad)) *
+                                        365,
+                                ),
+                            )
+                        }
                         onPointerLeave={() => setHover(null)}
                         onKeyDown={e => {
                             const move = { ArrowRight: 7, ArrowLeft: -7 }[e.key]
@@ -249,13 +281,24 @@ function YearClimb({ rides, year, metric, children }: { rides: Ride[]; year: num
                         {hadBefore && <path d={line(before)} className="year-before" />}
                         <path d={line(now)} className="hero-road" />
                         {MONTHS.map((m, i) => (
-                            <text key={m} className="hero-label" x={x(i * 30.42 + 15)} y={height - 10} textAnchor="middle">
+                            <text
+                                key={m}
+                                className="hero-label"
+                                x={x(i * 30.42 + 15)}
+                                y={height - 10}
+                                textAnchor="middle"
+                            >
                                 {width < 700 ? m[0] : m}
                             </text>
                         ))}
                         <circle className="year-dot" cx={x(now.length - 1)} cy={y(now[now.length - 1])} r="7" />
                         {hadBefore && (
-                            <text className={`year-name ${now[now.length - 1] > before[before.length - 1] ? 'covered' : ''}`} x={x(now.length - 1) - 14} y={y(before[before.length - 1]) - 10} textAnchor="end">
+                            <text
+                                className={`year-name ${now[now.length - 1] > before[before.length - 1] ? 'covered' : ''}`}
+                                x={x(now.length - 1) - 14}
+                                y={y(before[before.length - 1]) - 10}
+                                textAnchor="end"
+                            >
                                 {year - 1}
                             </text>
                         )}
@@ -297,7 +340,9 @@ function Columns({ values, metric }: { values: { label: string; value: number; n
                         onFocus={() => setActive(i)}
                         onBlur={() => setActive(null)}
                     >
-                        {i === best && <b style={{ bottom: `${(v.value / top) * 100}%` }}>{axisLabel(metric, v.value)}</b>}
+                        {i === best && (
+                            <b style={{ bottom: `${(v.value / top) * 100}%` }}>{axisLabel(metric, v.value)}</b>
+                        )}
                         <i style={{ height: `${(v.value / top) * 100}%` }} />
                     </button>
                 ))}
@@ -322,7 +367,8 @@ function Landscape({ tours }: { tours: Tour[] }) {
     const [stepX, stepY] = [axisStep(maxX), axisStep(maxY)]
     const x = (v: number) => 48 + (v / maxX) * (width - 64)
     const y = (v: number) => height - 30 - (v / maxY) * (height - 46)
-    const ticks = (max: number, step: number) => Array.from({ length: Math.floor(max / step) }, (_, i) => (i + 1) * step)
+    const ticks = (max: number, step: number) =>
+        Array.from({ length: Math.floor(max / step) }, (_, i) => (i + 1) * step)
     return (
         <section className="chart wide">
             <h2>Alle Touren nach Länge und Höhenmetern</h2>
@@ -374,7 +420,9 @@ function Landscape({ tours }: { tours: Tour[] }) {
                 )}
             </div>
             <p className="chart-note">
-                {active ? `${active.name}: ${km(active.route.distance)}, ${hm(active.route.ascend)}` : 'Ein Punkt ist eine Tour. Klick öffnet ihr Profil.'}
+                {active
+                    ? `${active.name}: ${km(active.route.distance)}, ${hm(active.route.ascend)}`
+                    : 'Ein Punkt ist eine Tour. Klick öffnet ihr Profil.'}
             </p>
         </section>
     )

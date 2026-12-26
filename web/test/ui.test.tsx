@@ -118,7 +118,11 @@ describe('UI component flows', () => {
             ],
         })
         const profile = buildProfile(r.coords, r.distance)
-        const analysis = { profile, climbs: findClimbs(profile), times: rideTimes(profile, { ftp: 200, weight: 75 }, 0.72, 0.004) }
+        const analysis = {
+            profile,
+            climbs: findClimbs(profile),
+            times: rideTimes(profile, { ftp: 200, weight: 75 }, 0.72, 0.004),
+        }
         const onPosition = vi.fn()
 
         act(() => {

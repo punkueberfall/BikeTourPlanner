@@ -276,7 +276,9 @@ describe('nas/sync.mjs HTTP sidecar', () => {
                 email: 'alice@example.com',
                 exp: nowSec - 60,
             })
-            expect((await fetch(`${base}/api/tours`, { headers: { 'Cf-Access-Jwt-Assertion': expired } })).status).toBe(401)
+            expect((await fetch(`${base}/api/tours`, { headers: { 'Cf-Access-Jwt-Assertion': expired } })).status).toBe(
+                401,
+            )
 
             // Wrong audience rejected
             const wrongAud = makeJwt({
@@ -285,7 +287,9 @@ describe('nas/sync.mjs HTTP sidecar', () => {
                 email: 'alice@example.com',
                 exp: nowSec + 300,
             })
-            expect((await fetch(`${base}/api/tours`, { headers: { 'Cf-Access-Jwt-Assertion': wrongAud } })).status).toBe(401)
+            expect(
+                (await fetch(`${base}/api/tours`, { headers: { 'Cf-Access-Jwt-Assertion': wrongAud } })).status,
+            ).toBe(401)
 
             // Valid JWT accepted and sets X-Sync-User from signed payload (ignoring spoofed raw header)
             const valid = makeJwt({

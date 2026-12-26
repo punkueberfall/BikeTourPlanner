@@ -30,7 +30,10 @@ describe('planSketch', () => {
     it('visits tapped places exactly', () => {
         const plan = planSketch([tap(15.4, 47), tap(15.5, 47.1)], 50, 'gravel')
         expect(plan).toMatchObject({ flexible: false, typeId: 'gravel' })
-        expect(plan!.points).toEqual([[15.4, 47], [15.5, 47.1]] satisfies Point2[])
+        expect(plan!.points).toEqual([
+            [15.4, 47],
+            [15.5, 47.1],
+        ] satisfies Point2[])
     })
     it('samples a freehand line as densely as the slider asks and keeps its ends', () => {
         const plan = planSketch([stroke], 60, 'tour')!

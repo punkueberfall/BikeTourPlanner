@@ -25,7 +25,13 @@ export function showStrokes(m: MapLibre | null, strokes: Stroke[]) {
         'taps',
         strokes.flatMap((s, i) =>
             s.length === 1
-                ? [{ type: 'Feature', properties: { number: `${i + 1}` }, geometry: { type: 'Point', coordinates: s[0] } }]
+                ? [
+                      {
+                          type: 'Feature',
+                          properties: { number: `${i + 1}` },
+                          geometry: { type: 'Point', coordinates: s[0] },
+                      },
+                  ]
                 : [],
         ),
     )
@@ -129,12 +135,17 @@ export function attachDrawing(
         if (!origin && e.pointerType === 'mouse' && e.target === m.getCanvas())
             m.getCanvas().style.cursor = pointAt(e) >= 0 ? 'grab' : ''
         if (!origin || pointers.size !== 1) return
-        far ||= Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > TAP_PIXELS[e.pointerType === 'touch' ? 'touch' : 'mouse']
+        far ||=
+            Math.hypot(e.clientX - origin.x, e.clientY - origin.y) >
+            TAP_PIXELS[e.pointerType === 'touch' ? 'touch' : 'mouse']
         if (!far || !drawing.current) return
         const { strokes } = latest.current
         // dragging from the end of a line draws on
         if (strokes[grabbed]?.length === 1) {
-            showStrokes(m, strokes.map((s, i) => (i === grabbed ? [toPoint(e)] : s)))
+            showStrokes(
+                m,
+                strokes.map((s, i) => (i === grabbed ? [toPoint(e)] : s)),
+            )
             return
         }
         stroke.push(toPoint(e))
@@ -166,7 +177,13 @@ export function attachDrawing(
             const box = element.getBoundingClientRect()
             const [x, y] = [e.clientX - box.left, e.clientY - box.top]
             const hit = m.getLayer('alternatives')
-                ? m.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: ['alternatives'] })[0]
+                ? m.queryRenderedFeatures(
+                      [
+                          [x - 8, y - 8],
+                          [x + 8, y + 8],
+                      ],
+                      { layers: ['alternatives'] },
+                  )[0]
                 : undefined
             if (mode === 'pick' && hit) onSelect(Number(hit.properties.index))
             else if (mode === 'pick') onTap(done[0])
@@ -175,7 +192,8 @@ export function attachDrawing(
     }
 
     // typing a space or pressing a focused button must keep working
-    const typing = (e: KeyboardEvent) => (e.target as HTMLElement).closest?.('input, textarea, select, button, a, [role=slider]')
+    const typing = (e: KeyboardEvent) =>
+        (e.target as HTMLElement).closest?.('input, textarea, select, button, a, [role=slider]')
     let spacePanning = false
     const endSpacePan = () => {
         if (!spacePanning) return

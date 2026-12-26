@@ -1,10 +1,29 @@
 import { expect, it, vi } from 'vitest'
 import { metres } from '../src/lib/routing'
 import type { WaysId } from '../src/lib/rideTypes'
-import { fits, MAX_CONCURRENCY, pickDiverse, retraced, runPool, score, shapePoints, suggest, windPenalty, type Search, type Suggestion } from '../src/lib/suggest'
+import {
+    fits,
+    MAX_CONCURRENCY,
+    pickDiverse,
+    retraced,
+    runPool,
+    score,
+    shapePoints,
+    suggest,
+    windPenalty,
+    type Search,
+    type Suggestion,
+} from '../src/lib/suggest'
 import { line, route } from './helpers'
 
-const search: Search = { start: [15.44, 47.07], typeId: 'tour', shape: 'loop', length: [45, 55], ascend: [400, 600], ways: 'any' }
+const search: Search = {
+    start: [15.44, 47.07],
+    typeId: 'tour',
+    shape: 'loop',
+    length: [45, 55],
+    ascend: [400, 600],
+    ways: 'any',
+}
 
 it('builds loops of the requested size that return to the start', () => {
     const p = shapePoints(search.start, 'loop', 40, 90)
@@ -62,7 +81,11 @@ it('corrects the length of a direction, but gives up on one that is far too long
                 JSON.stringify({
                     features: [
                         {
-                            properties: { 'track-length': String(km * 1000), 'filtered ascend': '500', messages: [['Distance', 'WayTags']] },
+                            properties: {
+                                'track-length': String(km * 1000),
+                                'filtered ascend': '500',
+                                messages: [['Distance', 'WayTags']],
+                            },
                             geometry: { coordinates: line([400, 400, 400]) },
                         },
                     ],

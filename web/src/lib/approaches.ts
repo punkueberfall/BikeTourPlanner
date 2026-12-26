@@ -31,7 +31,7 @@ function offset(origin: Point2, km: number, heading: number): Point2 {
 function headingBetween(from: Point2, to: Point2): number {
     const dx = (to[0] - from[0]) * Math.cos(((from[1] + to[1]) / 2) * RAD)
     const dy = to[1] - from[1]
-    return ((Math.atan2(dx, dy) / RAD) + 360) % 360
+    return (Math.atan2(dx, dy) / RAD + 360) % 360
 }
 
 /**
@@ -47,11 +47,7 @@ export function deduplicateApproaches(candidates: ClimbApproach[], maxCount = 4)
         const overlaps = kept.some(k => {
             const kUpper = k.coords[Math.floor(k.coords.length * 0.65)] ?? k.start
             const kMid = k.coords[Math.floor(k.coords.length * 0.4)] ?? k.start
-            return (
-                metres(cUpper, kUpper) < 350 ||
-                metres(cMid, kMid) < 450 ||
-                metres(c.start, k.start) < 600
-            )
+            return metres(cUpper, kUpper) < 350 || metres(cMid, kMid) < 450 || metres(c.start, k.start) < 600
         })
         if (!overlaps) kept.push(c)
         if (kept.length >= maxCount) break
@@ -72,14 +68,22 @@ export async function findApproaches(
     const extraCosts = [waysOf(ways).costs]
     const tasks = BEARINGS.map(bearing => async (): Promise<ClimbApproach | null> => {
         const probeStart = offset(target, PROBE_KM, bearing)
-        const route = await fetchRoute({ points: [probeStart, target], typeId, flexible: false, extraCosts }, signal, 15_000)
+        const route = await fetchRoute(
+            { points: [probeStart, target], typeId, flexible: false, extraCosts },
+            signal,
+            15_000,
+        )
         const profile = buildProfile(route.coords, route.distance)
         const climbs = findClimbs(profile)
         const last = profile.position.length - 1
         // Pick the final climb whose summit reaches near the searched pass/saddle
         const reaching = [...climbs]
             .reverse()
-            .find(c => metres(profile.position[c.to], target) <= 750 || last - c.to <= Math.max(4, Math.round(last * 0.12)))
+            .find(
+                c =>
+                    metres(profile.position[c.to], target) <= 750 ||
+                    last - c.to <= Math.max(4, Math.round(last * 0.12)),
+            )
         if (!reaching) return null
         const coords = profile.position.slice(reaching.from, reaching.to + 1)
         if (coords.length < 2) return null

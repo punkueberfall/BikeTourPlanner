@@ -62,7 +62,10 @@ interface Props {
 }
 
 const GRAZ: Point2 = [15.4395, 47.0707]
-const STYLES = { light: 'https://tiles.openfreemap.org/styles/liberty', dark: 'https://tiles.openfreemap.org/styles/fiord' }
+const STYLES = {
+    light: 'https://tiles.openfreemap.org/styles/liberty',
+    dark: 'https://tiles.openfreemap.org/styles/fiord',
+}
 /** Fiord in the app's teal, with roads lighter than the land and labels that stay readable. */
 const DARK_MAP: [layers: RegExp, property: 'background-color' | 'fill-color' | 'line-color', colour: string][] = [
     [/^background$/, 'background-color', '#2f4f5b'],
@@ -121,7 +124,9 @@ export default function MapView(props: Props) {
         )
         set(
             'closures',
-            warnings.flatMap(w => (w.coords && w.coords.length >= 2 ? [lineOf(w.coords, { severity: w.severity })] : [])),
+            warnings.flatMap(w =>
+                w.coords && w.coords.length >= 2 ? [lineOf(w.coords, { severity: w.severity })] : [],
+            ),
         )
         set(
             'closure-points',
@@ -182,7 +187,17 @@ export default function MapView(props: Props) {
                 maxzoom: 13,
                 attribution: 'Relief: <a href="https://github.com/tilezen/joerd">Tilezen Joerd</a>',
             })
-            for (const id of ['alternatives', 'approaches', 'sketch', 'taps', 'route', 'route-climbs', 'route-climb-badges', 'closures', 'closure-points'])
+            for (const id of [
+                'alternatives',
+                'approaches',
+                'sketch',
+                'taps',
+                'route',
+                'route-climbs',
+                'route-climb-badges',
+                'closures',
+                'closure-points',
+            ])
                 m.addSource(id, { type: 'geojson', data: collection([]) })
             for (const { id, type } of latest.current.dark ? m.getStyle().layers : []) {
                 for (const [layers, property, colour] of DARK_MAP)
@@ -193,14 +208,60 @@ export default function MapView(props: Props) {
             }
             const firstLabel = m.getStyle().layers.find(l => l.type === 'symbol')?.id
             const round = { 'line-cap': 'round', 'line-join': 'round' } as const
-            m.addLayer({ id: 'hillshade', type: 'hillshade', source: 'dem', layout: { visibility: 'none' } }, firstLabel)
-            m.addLayer({ id: 'sketch', type: 'line', source: 'sketch', filter: ['==', ['get', 'freehand'], true], layout: round, paint: { 'line-color': '#ff5a36', 'line-width': 9, 'line-opacity': 0.45 } })
-            m.addLayer({ id: 'alternatives-case', type: 'line', source: 'alternatives', layout: round, paint: { 'line-color': '#fff', 'line-width': 6 } })
-            m.addLayer({ id: 'alternatives', type: 'line', source: 'alternatives', layout: round, paint: { 'line-color': '#4d8790', 'line-width': 3.5 } })
-            m.addLayer({ id: 'approaches-case', type: 'line', source: 'approaches', layout: round, paint: { 'line-color': '#0d3b45', 'line-width': 9 } })
-            m.addLayer({ id: 'approaches', type: 'line', source: 'approaches', layout: round, paint: { 'line-color': '#ff6b3d', 'line-width': 5 } })
-            m.addLayer({ id: 'route-case', type: 'line', source: 'route', layout: round, paint: { 'line-color': '#0d3b45', 'line-width': 9 } })
-            m.addLayer({ id: 'route', type: 'line', source: 'route', layout: round, paint: { 'line-color': '#ffd84d', 'line-width': 5 } })
+            m.addLayer(
+                { id: 'hillshade', type: 'hillshade', source: 'dem', layout: { visibility: 'none' } },
+                firstLabel,
+            )
+            m.addLayer({
+                id: 'sketch',
+                type: 'line',
+                source: 'sketch',
+                filter: ['==', ['get', 'freehand'], true],
+                layout: round,
+                paint: { 'line-color': '#ff5a36', 'line-width': 9, 'line-opacity': 0.45 },
+            })
+            m.addLayer({
+                id: 'alternatives-case',
+                type: 'line',
+                source: 'alternatives',
+                layout: round,
+                paint: { 'line-color': '#fff', 'line-width': 6 },
+            })
+            m.addLayer({
+                id: 'alternatives',
+                type: 'line',
+                source: 'alternatives',
+                layout: round,
+                paint: { 'line-color': '#4d8790', 'line-width': 3.5 },
+            })
+            m.addLayer({
+                id: 'approaches-case',
+                type: 'line',
+                source: 'approaches',
+                layout: round,
+                paint: { 'line-color': '#0d3b45', 'line-width': 9 },
+            })
+            m.addLayer({
+                id: 'approaches',
+                type: 'line',
+                source: 'approaches',
+                layout: round,
+                paint: { 'line-color': '#ff6b3d', 'line-width': 5 },
+            })
+            m.addLayer({
+                id: 'route-case',
+                type: 'line',
+                source: 'route',
+                layout: round,
+                paint: { 'line-color': '#0d3b45', 'line-width': 9 },
+            })
+            m.addLayer({
+                id: 'route',
+                type: 'line',
+                source: 'route',
+                layout: round,
+                paint: { 'line-color': '#ffd84d', 'line-width': 5 },
+            })
             m.addLayer({
                 id: 'route-climbs',
                 type: 'line',
@@ -234,8 +295,29 @@ export default function MapView(props: Props) {
                 },
                 paint: { 'text-color': '#fff' },
             })
-            m.addLayer({ id: 'taps', type: 'circle', source: 'taps', paint: { 'circle-radius': 10, 'circle-color': '#c43c1c', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } })
-            m.addLayer({ id: 'tap-numbers', type: 'symbol', source: 'taps', layout: { 'text-field': ['get', 'number'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-allow-overlap': true }, paint: { 'text-color': '#fff' } })
+            m.addLayer({
+                id: 'taps',
+                type: 'circle',
+                source: 'taps',
+                paint: {
+                    'circle-radius': 10,
+                    'circle-color': '#c43c1c',
+                    'circle-stroke-color': '#fff',
+                    'circle-stroke-width': 2.5,
+                },
+            })
+            m.addLayer({
+                id: 'tap-numbers',
+                type: 'symbol',
+                source: 'taps',
+                layout: {
+                    'text-field': ['get', 'number'],
+                    'text-font': ['Noto Sans Bold'],
+                    'text-size': 13,
+                    'text-allow-overlap': true,
+                },
+                paint: { 'text-color': '#fff' },
+            })
             m.addLayer({
                 id: 'closures',
                 type: 'line',
@@ -289,7 +371,15 @@ export default function MapView(props: Props) {
         else map.current?.setStyle(STYLES[props.dark ? 'dark' : 'light'], { diff: false })
     }, [props.dark])
 
-    useEffect(sync, [props.strokes, props.route, props.climbs, props.warnings, props.approaches, props.alternatives, props.selected])
+    useEffect(sync, [
+        props.strokes,
+        props.route,
+        props.climbs,
+        props.warnings,
+        props.approaches,
+        props.alternatives,
+        props.selected,
+    ])
 
     useEffect(() => {
         const m = map.current
@@ -445,7 +535,11 @@ export default function MapView(props: Props) {
                                 <Pencil size={20} />
                                 <span>Zeichnen</span>
                             </button>
-                            <button aria-pressed={moving} onClick={() => setMoving(true)} title="Karte verschieben (oder Rechtsklick / Leertaste halten)">
+                            <button
+                                aria-pressed={moving}
+                                onClick={() => setMoving(true)}
+                                title="Karte verschieben (oder Rechtsklick / Leertaste halten)"
+                            >
                                 <Hand size={20} />
                                 <span>Bewegen</span>
                             </button>

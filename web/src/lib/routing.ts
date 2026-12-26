@@ -72,7 +72,20 @@ export function onTilesDownloaded(listener: TileListener): () => void {
 
 const PAVED = new Set(['asphalt', 'paved', 'concrete', 'paving_stones', 'cobblestone', 'sett', 'metal'])
 const UNPAVED = new Set([
-    'unpaved', 'compacted', 'fine_gravel', 'gravel', 'pebblestone', 'ground', 'dirt', 'earth', 'mud', 'clay', 'grass', 'sand', 'rock', 'wood',
+    'unpaved',
+    'compacted',
+    'fine_gravel',
+    'gravel',
+    'pebblestone',
+    'ground',
+    'dirt',
+    'earth',
+    'mud',
+    'clay',
+    'grass',
+    'sand',
+    'rock',
+    'wood',
 ])
 
 function form(req: RouteRequest, points: Point2[]): string {
@@ -86,13 +99,17 @@ function form(req: RouteRequest, points: Point2[]): string {
     })
     const factors: Costs = {}
     for (const costs of [rideType(req.typeId).costs, ...(req.extraCosts ?? [])])
-        for (const [key, value] of Object.entries(costs) as [keyof Costs, number][]) factors[key] = (factors[key] ?? 1) * value
+        for (const [key, value] of Object.entries(costs) as [keyof Costs, number][])
+            factors[key] = (factors[key] ?? 1) * value
     for (const [key, value] of Object.entries(factors)) body.set(`profile:${key}`, String(value))
     // BRouter decodes the values but not the names
     return body.toString().replaceAll('%3A', ':')
 }
 
-function linkTimeout(signal: AbortSignal | undefined, ms: number): { signal: AbortSignal; timedOut: () => boolean; clear: () => void } {
+function linkTimeout(
+    signal: AbortSignal | undefined,
+    ms: number,
+): { signal: AbortSignal; timedOut: () => boolean; clear: () => void } {
     const controller = new AbortController()
     let expired = false
     const onAbort = () => controller.abort(signal?.reason)
@@ -112,7 +129,12 @@ function linkTimeout(signal: AbortSignal | undefined, ms: number): { signal: Abo
     }
 }
 
-async function request(req: RouteRequest, points: Point2[], signal?: AbortSignal, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Track> {
+async function request(
+    req: RouteRequest,
+    points: Point2[],
+    signal?: AbortSignal,
+    timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<Track> {
     const guard = linkTimeout(signal, timeoutMs)
     let response: Response
     try {
@@ -127,7 +149,12 @@ async function request(req: RouteRequest, points: Point2[], signal?: AbortSignal
         guard.clear()
         if (signal?.aborted) throw e
         if (guard.timedOut())
-            throw new RoutingError('Die Berechnung dauert zu lange. Liegt ein Punkt im Wasser oder abseits aller Wege?', false, undefined, true)
+            throw new RoutingError(
+                'Die Berechnung dauert zu lange. Liegt ein Punkt im Wasser oder abseits aller Wege?',
+                false,
+                undefined,
+                true,
+            )
         throw new RoutingError('Der Routing-Server ist nicht erreichbar.', true)
     }
     // BRouter never redirects, but a login in front of the app does once the session is over. Only a page
@@ -149,7 +176,10 @@ async function request(req: RouteRequest, points: Point2[], signal?: AbortSignal
     }
     const downloaded = response.headers?.get('X-Downloaded-Tiles')
     if (downloaded) {
-        const list = downloaded.split(',').map(s => s.trim()).filter(Boolean)
+        const list = downloaded
+            .split(',')
+            .map(s => s.trim())
+            .filter(Boolean)
         if (list.length) for (const fn of tileListeners) fn(list)
     }
     let text: string
@@ -159,7 +189,12 @@ async function request(req: RouteRequest, points: Point2[], signal?: AbortSignal
         guard.clear()
         if (signal?.aborted) throw e
         if (guard.timedOut())
-            throw new RoutingError('Die Berechnung dauert zu lange. Liegt ein Punkt im Wasser oder abseits aller Wege?', false, undefined, true)
+            throw new RoutingError(
+                'Die Berechnung dauert zu lange. Liegt ein Punkt im Wasser oder abseits aller Wege?',
+                false,
+                undefined,
+                true,
+            )
         throw new RoutingError('Der Routing-Server ist nicht erreichbar.', true)
     }
     guard.clear()
@@ -184,21 +219,35 @@ function unreachable(message: string): number | undefined {
 const TIMEOUT = /timeout after/i
 
 function translate(message: string): string {
-    if (TIMEOUT.test(message)) return 'Die Berechnung dauert zu lange. Liegt ein Punkt im Wasser oder abseits aller Wege?'
+    if (TIMEOUT.test(message))
+        return 'Die Berechnung dauert zu lange. Liegt ein Punkt im Wasser oder abseits aller Wege?'
     if (/datafile .* not found/i.test(message)) return 'Für diese Gegend ist keine Karte geladen.'
     if (/not mapped/i.test(message)) return 'Hier ist kein befahrbarer Weg in der Nähe.'
     if (/island|no track/i.test(message)) return 'Zwischen diesen Punkten gibt es keine durchgehende Radverbindung.'
     return 'Hier lässt sich keine Strecke berechnen. Zeichne näher an Straßen oder Wegen.'
 }
 
-export async function fetchRoute(req: RouteRequest, signal?: AbortSignal, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Route> {
+export async function fetchRoute(
+    req: RouteRequest,
+    signal?: AbortSignal,
+    timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<Route> {
     let { points } = req
     for (;;) {
         try {
             return toRoute(await request(req, points, signal, timeoutMs), req.flexible ? undefined : points)
         } catch (e) {
             const last = points.length - 1
-            if (!req.flexible || last < 2 || !(e instanceof RoutingError) || e.offline || e.timeout || e.point === 0 || e.point === last) throw e
+            if (
+                !req.flexible ||
+                last < 2 ||
+                !(e instanceof RoutingError) ||
+                e.offline ||
+                e.timeout ||
+                e.point === 0 ||
+                e.point === last
+            )
+                throw e
             // without a hint which point is to blame, every other one goes
             points = points.filter((_, i) => (e.point === undefined ? i % 2 === 0 || i === last : i !== e.point))
         }
@@ -211,7 +260,8 @@ function findStops(coords: Point3[], points: Point2[], cumulative: number[]): St
     return points.map((point, i) => {
         if (i === points.length - 1) from = coords.length - 1
         else if (i > 0)
-            for (let k = from; k < coords.length; k++) if (metres(coords[k], point) < metres(coords[from], point)) from = k
+            for (let k = from; k < coords.length; k++)
+                if (metres(coords[k], point) < metres(coords[from], point)) from = k
         return { point, name: '', at: cumulative[from] }
     })
 }
@@ -236,7 +286,10 @@ function toRoute(track: Track, stops?: Point2[]): Route {
         surface[group] = (surface[group] ?? 0) + length
         if (isMain) main += length
         if (isMain && highway !== 'tertiary') busy += length
-        if (!isMain && (highway === 'cycleway' || tags.get('bicycle') === 'designated' || tags.get('bicycle_road') === 'yes'))
+        if (
+            !isMain &&
+            (highway === 'cycleway' || tags.get('bicycle') === 'designated' || tags.get('bicycle_road') === 'yes')
+        )
             cycleway += length
         if (['icn', 'ncn', 'rcn', 'lcn'].some(n => tags.get(`route_bicycle_${n}`) === 'yes')) network += length
     }
@@ -247,7 +300,13 @@ function toRoute(track: Track, stops?: Point2[]): Route {
     const km = Math.max(0.1, distance / 1000)
     return {
         coords,
-        ...(stops && { stops: findStops(coords, stops, cumulative.map(m => m * scale)) }),
+        ...(stops && {
+            stops: findStops(
+                coords,
+                stops,
+                cumulative.map(m => m * scale),
+            ),
+        }),
         distance,
         ascend,
         descend: Math.max(0, ascend - (coords[coords.length - 1][2] - coords[0][2])),

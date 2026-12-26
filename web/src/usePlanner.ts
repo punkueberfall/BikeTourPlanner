@@ -149,7 +149,10 @@ export function usePlanner() {
     }, [compute])
 
     const setStrokes = (strokes: Stroke[], extra?: Partial<Plan>) => {
-        apply({ strokes, ...extra, past: pushHistory(latest.current.past, snapshotOf(latest.current)), future: [] }, true)
+        apply(
+            { strokes, ...extra, past: pushHistory(latest.current.past, snapshotOf(latest.current)), future: [] },
+            true,
+        )
         compute()
     }
 
@@ -237,7 +240,17 @@ export function usePlanner() {
         showSuggestion: (route: Route) =>
             show({ strokes: [trackToStroke(route.coords)], fidelity: 90, name: '', tourId: null }, route),
         showTour: (t: Tour) =>
-            show({ strokes: t.strokes, fidelity: t.fidelity, ways: storedWays(t), typeId: t.typeId, name: t.name, tourId: t.id }, t.route),
+            show(
+                {
+                    strokes: t.strokes,
+                    fidelity: t.fidelity,
+                    ways: storedWays(t),
+                    typeId: t.typeId,
+                    name: t.name,
+                    tourId: t.id,
+                },
+                t.route,
+            ),
     }
 }
 

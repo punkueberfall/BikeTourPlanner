@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { clearPlaceCache, featureRank, pickPlaceName, placeKey, resolveRoutePlaces, reversePlace, searchPlaces } from '../src/lib/places'
+import {
+    clearPlaceCache,
+    featureRank,
+    pickPlaceName,
+    placeKey,
+    resolveRoutePlaces,
+    reversePlace,
+    searchPlaces,
+} from '../src/lib/places'
 import { buildProfile, findClimbs } from '../src/lib/profile'
 import { line } from './helpers'
 
@@ -24,7 +32,9 @@ describe('places', () => {
     it('caches reverse geocoding results and survives network failure', async () => {
         const f = vi.fn().mockResolvedValueOnce({
             ok: true,
-            json: async () => ({ features: [{ properties: { osm_key: 'natural', osm_value: 'peak', name: 'Schöckl' } }] }),
+            json: async () => ({
+                features: [{ properties: { osm_key: 'natural', osm_value: 'peak', name: 'Schöckl' } }],
+            }),
         })
         vi.stubGlobal('fetch', f)
         expect(await reversePlace([15.466, 47.198])).toBe('Schöckl')
@@ -43,7 +53,9 @@ describe('places', () => {
         const endKey = placeKey(profile.position.at(-1)!)
         const f = vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ features: [{ properties: { osm_key: 'natural', osm_value: 'saddle', name: 'Rechberg' } }] }),
+            json: async () => ({
+                features: [{ properties: { osm_key: 'natural', osm_value: 'saddle', name: 'Rechberg' } }],
+            }),
         })
         vi.stubGlobal('fetch', f)
         const names = await resolveRoutePlaces(profile, climbs, { [endKey]: 'Semriach' })
@@ -67,7 +79,9 @@ describe('places', () => {
             }),
         )
         const results = await searchPlaces('Graz', [15.4, 47.0])
-        expect(results).toEqual([{ name: 'Graz', detail: 'Steiermark, Österreich', point: [15.4395, 47.0707], isPass: false }])
+        expect(results).toEqual([
+            { name: 'Graz', detail: 'Steiermark, Österreich', point: [15.4395, 47.0707], isPass: false },
+        ])
         expect(await searchPlaces('a')).toEqual([])
     })
 })

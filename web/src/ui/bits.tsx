@@ -21,14 +21,21 @@ const fileName = (name: string) => name.replace(/[\\/:*?"<>|]+/g, '-').trim() ||
 
 const TARGETS = [
     { name: 'Komoot', url: 'https://www.komoot.com/upload', where: 'Dort die Datei hochladen.' },
-    { name: 'Garmin Connect', url: 'https://connect.garmin.com/modern/courses', where: 'Dort bei Strecken auf „Importieren“.' },
+    {
+        name: 'Garmin Connect',
+        url: 'https://connect.garmin.com/modern/courses',
+        where: 'Dort bei Strecken auf „Importieren“.',
+    },
 ]
 
 export function ExportButtons({ name, route, notify }: { name: string; route: Route; notify: Notify }) {
     const title = fileName(name)
     const download = () => saveFile(`${title}.gpx`, toGpx(name, route.coords), 'application/gpx+xml')
     const file = () => new File([toGpx(name, route.coords)], `${title}.gpx`, { type: 'application/gpx+xml' })
-    const canShare = useMemo(() => !!navigator.canShare?.({ files: [new File([''], 'x.gpx', { type: 'application/gpx+xml' })] }), [])
+    const canShare = useMemo(
+        () => !!navigator.canShare?.({ files: [new File([''], 'x.gpx', { type: 'application/gpx+xml' })] }),
+        [],
+    )
     return (
         <div className="buttons">
             <button className="button" onClick={download}>
@@ -39,7 +46,8 @@ export function ExportButtons({ name, route, notify }: { name: string; route: Ro
                     className="button"
                     onClick={() =>
                         navigator.share({ title: name, files: [file()] }).catch(e => {
-                            if (e.name !== 'AbortError') notify('Teilen hat nicht geklappt. Lade stattdessen die GPX-Datei.')
+                            if (e.name !== 'AbortError')
+                                notify('Teilen hat nicht geklappt. Lade stattdessen die GPX-Datei.')
                         })
                     }
                 >
@@ -153,13 +161,22 @@ export function TrackShape(props: {
             ] as const
     }, [points, width, height])
     const path = (list: ArrayLike<number>[]) =>
-        `M${list.map(p => project(p).map(v => v.toFixed(1)).join(' ')).join('L')}`
+        `M${list
+            .map(p =>
+                project(p)
+                    .map(v => v.toFixed(1))
+                    .join(' '),
+            )
+            .join('L')}`
     const every = Math.max(1, Math.floor(points.length / 400))
     const start = project(points[0])
     const dot = rider == null ? null : project(points[Math.min(rider, points.length - 1)])
     return (
         <svg className="track" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-            <path className="track-line" d={path(points.filter((_, i) => i % every === 0 || i === points.length - 1))} />
+            <path
+                className="track-line"
+                d={path(points.filter((_, i) => i % every === 0 || i === points.length - 1))}
+            />
             {parts.map(p => (
                 <path key={p.from} className="track-climb" d={path(points.slice(p.from, p.to + 1))} />
             ))}

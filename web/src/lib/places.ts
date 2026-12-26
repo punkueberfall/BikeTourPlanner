@@ -47,7 +47,8 @@ export function featureRank(props: NonNullable<PhotonFeature['properties']>): nu
     if (key === 'mountain_pass' || val === 'mountain_pass' || val === 'saddle') return 100
     if (key === 'natural' && (val === 'peak' || val === 'ridge' || val === 'hill')) return 90
     if (key === 'place' && (val === 'hamlet' || val === 'isolated_dwelling' || val === 'locality')) return 75
-    if (key === 'place' && (val === 'village' || val === 'suburb' || val === 'quarter' || val === 'neighbourhood')) return 70
+    if (key === 'place' && (val === 'village' || val === 'suburb' || val === 'quarter' || val === 'neighbourhood'))
+        return 70
     if (key === 'place' && (val === 'town' || val === 'city')) return 60
     if (key === 'tourism' && (val === 'viewpoint' || val === 'alpine_hut')) return 65
     if (key === 'highway' && props.name) return 40
@@ -151,7 +152,9 @@ export async function searchPlaces(query: string, bias?: Point2, signal?: AbortS
         if (!coords || !p) continue
         const name = (p.name || p.street || p.city || '').trim()
         if (!name) continue
-        const detail = [p.city && p.city !== name ? p.city : '', p.state ?? '', p.country ?? ''].filter(Boolean).join(', ')
+        const detail = [p.city && p.city !== name ? p.city : '', p.state ?? '', p.country ?? '']
+            .filter(Boolean)
+            .join(', ')
         out.push({ name, detail, point: [coords[0], coords[1]], isPass: isPassFeature(p, name) })
     }
     return out

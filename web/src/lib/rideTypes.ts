@@ -4,8 +4,19 @@
  */
 export type Costs = Partial<
     Record<
-        | 'unpaved' | 'paved' | 'cobble' | 'slow' | 'residential' | 'primary' | 'secondary' | 'tertiary'
-        | 'nocycleway' | 'noroute' | 'climb' | 'flat' | 'traffic',
+        | 'unpaved'
+        | 'paved'
+        | 'cobble'
+        | 'slow'
+        | 'residential'
+        | 'primary'
+        | 'secondary'
+        | 'tertiary'
+        | 'nocycleway'
+        | 'noroute'
+        | 'climb'
+        | 'flat'
+        | 'traffic',
         number
     >
 >
@@ -63,7 +74,12 @@ export const WAYS: Ways[] = [
         costs: { primary: 10, secondary: 5, traffic: 6 },
         mismatch: m => m.busy * 4,
     },
-    { id: 'side', name: 'Nur Nebenstraßen', costs: { primary: 20, secondary: 20, tertiary: 20 }, mismatch: m => (m.main ?? 0) * 8 },
+    {
+        id: 'side',
+        name: 'Nur Nebenstraßen',
+        costs: { primary: 20, secondary: 20, tertiary: 20 },
+        mismatch: m => (m.main ?? 0) * 8,
+    },
     {
         id: 'bike',
         name: 'So viel Radweg wie möglich',

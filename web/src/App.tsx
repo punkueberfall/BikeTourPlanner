@@ -350,7 +350,10 @@ export default function App() {
         }
         if (!(await store([tour]))) return
         planner.saved(tour)
-        const text = existing && !replace ? 'Als neue Tour gespeichert, die alte ist schon gefahren.' : `„${tour.name}“ gespeichert.`
+        const text =
+            existing && !replace
+                ? 'Als neue Tour gespeichert, die alte ist schon gefahren.'
+                : `„${tour.name}“ gespeichert.`
         notify(text, { label: 'Ansehen', run: () => (location.hash = `#/tour/${tour.id}`) })
     }
 
@@ -507,7 +510,14 @@ export default function App() {
             </header>
             {/* the planner stays mounted: rebuilding the map on every visit would be slow */}
             <div className="planner-keep" hidden={!planning}>
-                <Planner planner={planner} settings={settings} dark={dark} isSaved={isPlanSaved} onSave={savePlan} notify={notify} />
+                <Planner
+                    planner={planner}
+                    settings={settings}
+                    dark={dark}
+                    isSaved={isPlanSaved}
+                    onSave={savePlan}
+                    notify={notify}
+                />
             </div>
             {page}
             <div className="toasts" role="status">

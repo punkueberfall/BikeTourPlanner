@@ -58,7 +58,16 @@ describe('store', () => {
             '{}',
             '{"app":"bike-tour-planner","tours":[{"id":"a"}]}',
             toBackup([tour({ ways: 'invalid' as never })]),
-            toBackup([tour({ route: route({ coords: [[999, 47, 400], [15, 47, 400]] }) })]),
+            toBackup([
+                tour({
+                    route: route({
+                        coords: [
+                            [999, 47, 400],
+                            [15, 47, 400],
+                        ],
+                    }),
+                }),
+            ]),
         ])
             expect(() => parseBackup(bad)).toThrow(/Backup/)
     })
@@ -106,5 +115,9 @@ it('adds up the year day by day and stops today', async () => {
 
 it('reads the way preference of older tours', async () => {
     const { storedWays } = await import('../src/lib/store')
-    expect([storedWays({}), storedWays({ quiet: true }), storedWays({ quiet: true, ways: 'side' })]).toEqual(['any', 'quiet', 'side'])
+    expect([storedWays({}), storedWays({ quiet: true }), storedWays({ quiet: true, ways: 'side' })]).toEqual([
+        'any',
+        'quiet',
+        'side',
+    ])
 })

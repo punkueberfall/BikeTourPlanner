@@ -66,7 +66,10 @@ export function retraced(coords: Point3[]): number {
     let [again, total] = [0, 0]
     for (let i = 1; i < coords.length; i++) {
         const length = metres(coords[i - 1], coords[i])
-        const key = [coords[i - 1], coords[i]].map(c => `${c[0]},${c[1]}`).sort().join()
+        const key = [coords[i - 1], coords[i]]
+            .map(c => `${c[0]},${c[1]}`)
+            .sort()
+            .join()
         if (seen.has(key)) again += length
         seen.add(key)
         total += length
@@ -165,7 +168,10 @@ export async function suggest(
     const extraCosts = [...climbCosts(search), waysOf(search.ways).costs]
     const [min, max] = search.length
     // a wide range gets a shorter and a longer try in every direction
-    const targets = max - min > middle(search.length) * 0.25 ? [min * 0.75 + max * 0.25, min * 0.25 + max * 0.75] : [middle(search.length)]
+    const targets =
+        max - min > middle(search.length) * 0.25
+            ? [min * 0.75 + max * 0.25, min * 0.25 + max * 0.75]
+            : [middle(search.length)]
     const attempt = async (heading: number, width: number, target: number): Promise<Suggestion | null> => {
         let size = target / DETOUR
         let best: Suggestion | null = null
