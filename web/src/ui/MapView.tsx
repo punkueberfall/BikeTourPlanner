@@ -634,19 +634,23 @@ function attachDrawing(m: MapLibre, drawing: { current: boolean }, latest: { cur
 
     // typing a space or pressing a focused button must keep working
     const typing = (e: KeyboardEvent) => (e.target as HTMLElement).closest?.('input, textarea, select, button, a, [role=slider]')
+    let spacePanning = false
+    const endSpacePan = () => {
+        if (!spacePanning) return
+        spacePanning = false
+        drawing.current = true
+        m.dragPan.disable()
+    }
     const keyDown = (e: KeyboardEvent) => {
-        if (e.code !== 'Space' || typing(e) || !drawing.current) return
+        if (e.code !== 'Space' || spacePanning || typing(e) || !drawing.current) return
         e.preventDefault()
         cancel()
+        spacePanning = true
         drawing.current = false
         m.dragPan.enable()
-        const release = (r: KeyboardEvent) => {
-            if (r.code !== 'Space') return
-            window.removeEventListener('keyup', release)
-            drawing.current = true
-            m.dragPan.disable()
-        }
-        window.addEventListener('keyup', release)
+    }
+    const keyUp = (e: KeyboardEvent) => {
+        if (e.code === 'Space') endSpacePan()
     }
 
     const preventMenu = (e: MouseEvent) => e.preventDefault()
@@ -657,12 +661,17 @@ function attachDrawing(m: MapLibre, drawing: { current: boolean }, latest: { cur
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
     window.addEventListener('keydown', keyDown)
+    window.addEventListener('keyup', keyUp)
+    window.addEventListener('blur', endSpacePan)
     return () => {
+        endSpacePan()
         element.removeEventListener('pointerdown', down, true)
         element.removeEventListener('contextmenu', preventMenu)
         window.removeEventListener('pointermove', move)
         window.removeEventListener('pointerup', up)
         window.removeEventListener('pointercancel', up)
         window.removeEventListener('keydown', keyDown)
+        window.removeEventListener('keyup', keyUp)
+        window.removeEventListener('blur', endSpacePan)
     }
 }

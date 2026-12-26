@@ -307,25 +307,8 @@ export default function RouteHero({
                             <g
                                 key={m.warning.id}
                                 className={`hero-warning hero-warning-${m.warning.severity} ${isActive ? 'active' : ''}`}
-                                role="button"
-                                tabIndex={0}
-                                aria-label={`Hinweis bei km ${dec((m.at * step) / 1000)}: ${m.warning.title}`}
-                                onPointerDown={ev => {
-                                    ev.stopPropagation()
-                                    const next = pinnedWarningId === m.warning.id ? null : m.warning.id
-                                    setPinnedWarningId(next)
-                                    onPosition(m.at)
-                                }}
-                                onKeyDown={ev => {
-                                    if (ev.key === 'Enter' || ev.key === ' ') {
-                                        ev.preventDefault()
-                                        ev.stopPropagation()
-                                        setPinnedWarningId(pinnedWarningId === m.warning.id ? null : m.warning.id)
-                                        onPosition(m.at)
-                                    }
-                                }}
+                                aria-hidden="true"
                             >
-                                <title>{`${m.warning.title} — ${m.warning.detail}`}</title>
                                 <line className="hero-warning-stem" x1={m.mx} y1={m.my + 3} x2={m.mx} y2={m.badgeY - r} />
                                 <circle className="hero-warning-dot" cx={m.mx} cy={m.my} r={small ? 3.5 : 4.5} />
                                 {isActive && <circle className="hero-warning-halo" cx={m.mx} cy={m.badgeY} r={r + 5} />}
@@ -361,6 +344,28 @@ export default function RouteHero({
                         <circle cx="8" cy="-52" r="5" className="helmet" />
                     </g>
                 </svg>
+            )}
+            {width > 0 && warningMarkers.length > 0 && (
+                <div className="hero-warning-layer">
+                    {warningMarkers.map(m => {
+                        const isPinned = pinnedWarningId === m.warning.id
+                        return (
+                            <button
+                                key={m.warning.id}
+                                type="button"
+                                className="hero-warning-hit"
+                                style={{ left: m.mx, top: m.badgeY }}
+                                aria-label={`Hinweis bei km ${dec((m.at * step) / 1000)}: ${m.warning.title}`}
+                                aria-pressed={isPinned}
+                                title={`${m.warning.title} — ${m.warning.detail}`}
+                                onClick={() => {
+                                    setPinnedWarningId(isPinned ? null : m.warning.id)
+                                    onPosition(m.at)
+                                }}
+                            />
+                        )
+                    })}
+                </div>
             )}
             <div className="hero-bar">
                 <button

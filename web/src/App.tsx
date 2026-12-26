@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExtern
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { km } from './lib/format'
 import { rideType } from './lib/rideTypes'
-import { onTilesDownloaded, serverReady } from './lib/routing'
+import { onTilesDownloaded, serverReady, type Route } from './lib/routing'
 import {
     deleteTour,
     loadDeletedTours,
@@ -75,6 +75,32 @@ function useDark(theme: Settings['theme']): boolean {
 
 const timeNow = () => new Date().toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })
 
+interface ToastItem {
+    id: number
+    text: string
+    action?: { label: string; run: () => void }
+}
+
+function sameRoute(a: Route, b: Route): boolean {
+    if (a === b) return true
+    if (
+        Math.round(a.distance) !== Math.round(b.distance) ||
+        Math.round(a.ascend) !== Math.round(b.ascend) ||
+        a.coords.length !== b.coords.length
+    )
+        return false
+    const a0 = a.coords[0]
+    const b0 = b.coords[0]
+    const a1 = a.coords[a.coords.length - 1]
+    const b1 = b.coords[b.coords.length - 1]
+    return (
+        Math.abs(a0[0] - b0[0]) < 1e-5 &&
+        Math.abs(a0[1] - b0[1]) < 1e-5 &&
+        Math.abs(a1[0] - b1[0]) < 1e-5 &&
+        Math.abs(a1[1] - b1[1]) < 1e-5
+    )
+}
+
 export default function App() {
     const hash = useHash()
     const planner = usePlanner()
@@ -83,7 +109,9 @@ export default function App() {
     settingsRef.current = settings
     const dark = useDark(settings.theme)
     const [tours, setTours] = useState<Tour[] | null>(null)
-    const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null)
+    const [toasts, setToasts] = useState<ToastItem[]>([])
+    const toastSeq = useRef(0)
+    const toastTimers = useRef<Map<number, number>>(new Map())
     const [install, setInstall] = useState<InstallEvent | null>(null)
     const [syncToken, setSyncToken] = useState(loadSyncToken)
     const syncTokenRef = useRef(syncToken)
@@ -91,14 +119,49 @@ export default function App() {
     const [syncStatus, setSyncStatus] = useState<SyncStatusState>({ mode: 'unknown', message: '', lastSync: null })
     const syncTimer = useRef(0)
     const syncing = useRef(false)
-    const hideToast = useRef(0)
     const { needRefresh, updateServiceWorker } = useRegisterSW()
 
-    const notify = useCallback<Notify>((text, action) => {
-        window.clearTimeout(hideToast.current)
-        setToast({ text, action })
-        hideToast.current = window.setTimeout(() => setToast(null), 7000)
+    const dismissToast = useCallback((id: number) => {
+        const timer = toastTimers.current.get(id)
+        if (timer !== undefined) {
+            window.clearTimeout(timer)
+            toastTimers.current.delete(id)
+        }
+        setToasts(list => list.filter(t => t.id !== id))
     }, [])
+
+    const notify = useCallback<Notify>(
+        (text, action) => {
+            const id = ++toastSeq.current
+            setToasts(prev => {
+                // Never evict an active Undo/action toast when a background info toast arrives
+                const next = [...prev, { id, text, action }]
+                if (next.length <= 3) return next
+                const dropIdx = next.findIndex(t => !t.action)
+                const evict = next[dropIdx >= 0 ? dropIdx : 0]
+                const oldTimer = toastTimers.current.get(evict.id)
+                if (oldTimer !== undefined) {
+                    window.clearTimeout(oldTimer)
+                    toastTimers.current.delete(evict.id)
+                }
+                return next.filter(t => t.id !== evict.id)
+            })
+            const ttl = action ? 9000 : 6500
+            toastTimers.current.set(
+                id,
+                window.setTimeout(() => dismissToast(id), ttl),
+            )
+        },
+        [dismissToast],
+    )
+
+    useEffect(
+        () => () => {
+            for (const timer of toastTimers.current.values()) window.clearTimeout(timer)
+            toastTimers.current.clear()
+        },
+        [],
+    )
 
     const runSync = useCallback(async (overrideToken?: string) => {
         if (syncing.current) return
@@ -271,7 +334,7 @@ export default function App() {
         if (!route) return
         const existing = tours?.find(t => t.id === tourId)
         // a ridden tour is history: a changed route becomes a new tour, so the statistics stay true
-        const replace = existing && (!existing.rides.length || existing.route === route)
+        const replace = existing && (!existing.rides.length || sameRoute(existing.route, route))
         const now = new Date().toISOString()
         const tour: Tour = {
             id: replace ? existing.id : newId(),
@@ -329,7 +392,7 @@ export default function App() {
     const isPlanSaved =
         !!existingPlanTour &&
         !!plan.route &&
-        existingPlanTour.route === plan.route &&
+        sameRoute(existingPlanTour.route, plan.route) &&
         existingPlanTour.name === plan.name &&
         existingPlanTour.typeId === plan.typeId &&
         (existingPlanTour.ways ?? (existingPlanTour.quiet ? 'quiet' : 'any')) === plan.ways
@@ -356,6 +419,12 @@ export default function App() {
                 settings={settings}
                 onSettings={changeSettings}
                 onEdit={() => open(tour)}
+                onReverse={() => {
+                    planner.showTour(tour)
+                    planner.reverse()
+                    location.hash = '#/'
+                    notify('Tour im Planer umgekehrt — Strecke wird neu berechnet.')
+                }}
                 onPlaceNames={placeNames => {
                     store([{ ...tour, route: { ...tour.route, placeNames } }])
                 }}
@@ -371,6 +440,10 @@ export default function App() {
                 back="#/"
                 settings={settings}
                 onSettings={changeSettings}
+                onReverse={() => {
+                    planner.reverse()
+                    notify('Fahrtrichtung umgekehrt — Strecke wird neu berechnet.')
+                }}
                 onPlaceNames={planner.setPlaceNames}
                 notify={notify}
             />
@@ -444,21 +517,21 @@ export default function App() {
                         <button onClick={() => updateServiceWorker(true)}>Neu laden</button>
                     </div>
                 )}
-                {toast && (
-                    <div className="toast">
+                {toasts.map(toast => (
+                    <div key={toast.id} className="toast">
                         <span>{toast.text}</span>
                         {toast.action && (
                             <button
                                 onClick={() => {
                                     toast.action!.run()
-                                    setToast(null)
+                                    dismissToast(toast.id)
                                 }}
                             >
                                 {toast.action.label}
                             </button>
                         )}
                     </div>
-                )}
+                ))}
             </div>
         </div>
     )

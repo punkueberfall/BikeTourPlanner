@@ -589,7 +589,7 @@ select option {
     position: relative;
     display: block;
 }
-.ways select {
+.select-wrap select {
     appearance: none;
     -webkit-appearance: none;
     width: 100%;
@@ -603,7 +603,7 @@ select option {
     cursor: pointer;
     transition: border-color 0.15s ease;
 }
-.ways select:hover {
+.select-wrap select:hover {
     border-color: var(--ink-2);
 }
 .select-chevron {
@@ -613,6 +613,13 @@ select option {
     translate: 0 -50%;
     color: var(--ink-2);
     pointer-events: none;
+}
+.find-actions {
+    display: flex;
+    gap: 8px;
+}
+.find-actions .primary {
+    flex: 1;
 }
 .ways-note {
     margin-top: -10px;
@@ -1343,6 +1350,21 @@ select option {
     background: linear-gradient(90deg, transparent, var(--road), transparent) 0 0 / 40% 100% no-repeat;
     animation: working 0.9s linear infinite;
 }
+.map-working-note {
+    position: absolute;
+    z-index: 3;
+    left: 50%;
+    bottom: 18px;
+    translate: -50% 0;
+    max-width: calc(100% - 28px);
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: var(--deep);
+    color: var(--on-deep);
+    font-size: 14px;
+    box-shadow: 0 4px 16px #0006;
+    pointer-events: none;
+}
 @keyframes working {
     from {
         background-position: -60% 0;
@@ -1402,8 +1424,27 @@ select option {
     stroke-linejoin: round;
 }
 .hero-warning {
-    cursor: pointer;
-    outline: none;
+    pointer-events: none;
+}
+.hero-warning-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.hero-warning-hit {
+    pointer-events: auto;
+    position: absolute;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    translate: -50% -50%;
+}
+.hero-warning-hit:focus-visible {
+    outline: 3px solid var(--road);
+    outline-offset: 1px;
 }
 .hero-warning-stem {
     stroke: #ff7b5c;
@@ -1834,6 +1875,53 @@ select option {
 .empty > p:first-child {
     font-size: 20px;
     font-weight: 600;
+}
+.tours-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.tours-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 320px;
+    justify-content: flex-end;
+}
+.tours-search {
+    flex: 1 1 200px;
+    max-width: 320px;
+}
+.tours-sort {
+    min-width: 175px;
+}
+.rename-form {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 8px 16px 0;
+}
+.rename-form input {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+    border-radius: 10px;
+}
+.wind-tip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+}
+.wind-reverse {
+    color: var(--road);
+    font-weight: 600;
+}
+.year-select {
+    min-width: 104px;
 }
 .tours {
     display: grid;

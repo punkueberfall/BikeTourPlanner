@@ -87,6 +87,7 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
     const [approaches, setApproaches] = useState<ClimbApproach[]>([])
     const [approachesLoading, setApproachesLoading] = useState(false)
     const [warnings, setWarnings] = useState<RouteWarning[]>([])
+    const [slowRouting, setSlowRouting] = useState(false)
     const centre = useRef<Point2>(loadViewport()?.center ?? [15.4395, 47.0707])
     const search = useRef<AbortController>(undefined)
     const approachAbort = useRef<AbortController>(undefined)
@@ -133,6 +134,16 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
     }, [sheet])
+
+    // Show a reassuring status pill when routing takes >2.5s (e.g. downloading a new 5x5° .rd5 tile)
+    useEffect(() => {
+        if (!state.routing) {
+            setSlowRouting(false)
+            return
+        }
+        const id = window.setTimeout(() => setSlowRouting(true), 2500)
+        return () => window.clearTimeout(id)
+    }, [state.routing])
 
     const forget = () => {
         search.current?.abort()
@@ -420,14 +431,29 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                                         : 'Rückenwind heim (Live-Wind)'}
                                 </span>
                             </button>
-                            <button className="button primary wide" onClick={find} disabled={searching}>
-                                <SearchIcon size={18} />{' '}
-                                {searching
-                                    ? progress && progress[1] > 0
-                                        ? `Suche … ${progress[0]}/${progress[1]}`
-                                        : 'Suche in alle Richtungen …'
-                                    : 'Strecken suchen'}
-                            </button>
+                            <div className="find-actions">
+                                <button className="button primary wide" onClick={find} disabled={searching}>
+                                    <SearchIcon size={18} />{' '}
+                                    {searching
+                                        ? progress && progress[1] > 0
+                                            ? `Suche … ${progress[0]}/${progress[1]}`
+                                            : 'Suche in alle Richtungen …'
+                                        : 'Strecken suchen'}
+                                </button>
+                                {searching && (
+                                    <button
+                                        type="button"
+                                        className="button"
+                                        onClick={() => {
+                                            search.current?.abort()
+                                            setSearching(false)
+                                            setProgress(null)
+                                        }}
+                                    >
+                                        Abbrechen
+                                    </button>
+                                )}
+                            </div>
                             <div role="status">
                                 {searchError && <p className="error">{searchError}</p>}
                                 {suggestions && !suggestions.length && (
@@ -552,6 +578,11 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                     </div>
                 )}
                 {(state.routing || searching) && <div className="working" role="status" aria-label="Strecke wird berechnet" />}
+                {slowRouting && !state.error && (
+                    <p className="map-working-note" role="status">
+                        Berechne Strecke — neue Kartenregion wird ggf. automatisch geladen …
+                    </p>
+                )}
             </div>
             {state.route && analysis && (
                 <section className={`dock result ${state.routing ? 'stale' : ''}`} aria-label="Ergebnis" aria-busy={state.routing}>

@@ -1,9 +1,9 @@
-import { CalendarCheck, Download, Map as MapIcon, Trash2, Upload, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { CalendarCheck, Check, ChevronDown, Download, Map as MapIcon, Pencil, Search, Trash2, Upload, X } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
 import { date, hm, km } from '../lib/format'
 import { fromGpx, localDate } from '../lib/gpx'
 import { rideType } from '../lib/rideTypes'
-import { parseBackup, toBackup, type Tour, newId } from '../lib/store'
+import { newId, parseBackup, toBackup, type Tour } from '../lib/store'
 import { trackToStroke } from '../usePlanner'
 import { MiniProfile, saveFile, TrackShape, type Notify } from './bits'
 
@@ -16,6 +16,8 @@ interface Props {
 }
 
 type Filter = 'all' | 'planned' | 'ridden'
+type SortBy = 'newest' | 'distance' | 'ascend' | 'name'
+
 const FILTERS: { id: Filter; name: string }[] = [
     { id: 'all', name: 'Alle' },
     { id: 'planned', name: 'Geplant' },
@@ -24,8 +26,26 @@ const FILTERS: { id: Filter; name: string }[] = [
 
 export default function Tours({ tours, onChange, onDelete, onOpen, notify }: Props) {
     const [filter, setFilter] = useState<Filter>('all')
+    const [query, setQuery] = useState('')
+    const [sortBy, setSortBy] = useState<SortBy>('newest')
     const picker = useRef<HTMLInputElement>(null)
-    const shown = tours.filter(t => filter === 'all' || (filter === 'ridden') === t.rides.length > 0)
+
+    const shown = useMemo(() => {
+        const q = query.trim().toLowerCase()
+        const filtered = tours.filter(t => {
+            if (filter !== 'all' && (filter === 'ridden') !== t.rides.length > 0) return false
+            if (!q) return true
+            if (t.name.toLowerCase().includes(q)) return true
+            if (rideType(t.typeId).name.toLowerCase().includes(q)) return true
+            return Object.values(t.route.placeNames ?? {}).some(p => p.toLowerCase().includes(q))
+        })
+        return [...filtered].sort((a, b) => {
+            if (sortBy === 'distance') return b.route.distance - a.route.distance
+            if (sortBy === 'ascend') return b.route.ascend - a.route.ascend
+            if (sortBy === 'name') return a.name.localeCompare(b.name, 'de')
+            return b.createdAt.localeCompare(a.createdAt)
+        })
+    }, [tours, filter, query, sortBy])
 
     const load = async (files: File[]) => {
         const added: Tour[] = []
@@ -86,22 +106,64 @@ export default function Tours({ tours, onChange, onDelete, onOpen, notify }: Pro
             </div>
 
             {tours.length > 0 && (
-                <div className="tabs short" role="group" aria-label="Touren filtern">
-                    {FILTERS.map(f => (
-                        <button key={f.id} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
-                            {f.name}
-                        </button>
-                    ))}
+                <div className="tours-bar">
+                    <div className="tabs short" role="group" aria-label="Touren filtern">
+                        {FILTERS.map(f => (
+                            <button key={f.id} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
+                                {f.name}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="tours-tools">
+                        <div className="place-input tours-search">
+                            <Search size={17} aria-hidden="true" />
+                            <input
+                                type="search"
+                                value={query}
+                                onChange={e => setQuery(e.target.value)}
+                                placeholder="Tour oder Pass suchen …"
+                                aria-label="Gespeicherte Touren durchsuchen"
+                            />
+                            {query && (
+                                <button type="button" className="icon" onClick={() => setQuery('')} aria-label="Suche leeren">
+                                    <X size={16} />
+                                </button>
+                            )}
+                        </div>
+                        <span className="select-wrap tours-sort">
+                            <select
+                                aria-label="Touren sortieren"
+                                value={sortBy}
+                                onChange={e => setSortBy(e.target.value as SortBy)}
+                            >
+                                <option value="newest">Neueste zuerst</option>
+                                <option value="distance">Längste zuerst</option>
+                                <option value="ascend">Meiste Höhenmeter</option>
+                                <option value="name">Name (A–Z)</option>
+                            </select>
+                            <ChevronDown size={16} className="select-chevron" aria-hidden="true" />
+                        </span>
+                    </div>
                 </div>
             )}
 
             {!shown.length && (
                 <div className="empty">
-                    <p>{tours.length ? 'Hier ist noch keine Tour.' : 'Noch keine Tour gespeichert.'}</p>
-                    <p className="dim">Plane eine Strecke und speichere sie, oder lade eine GPX-Datei von Garmin, Komoot oder Strava.</p>
-                    <a className="button primary" href="#/">
-                        Strecke planen
-                    </a>
+                    <p>{tours.length ? (query.trim() ? 'Keine passende Tour gefunden.' : 'Hier ist noch keine Tour.') : 'Noch keine Tour gespeichert.'}</p>
+                    <p className="dim">
+                        {query.trim()
+                            ? 'Prüfe den Suchbegriff oder setze den Filter zurück.'
+                            : 'Plane eine Strecke und speichere sie, oder lade eine GPX-Datei von Garmin, Komoot oder Strava.'}
+                    </p>
+                    {query.trim() ? (
+                        <button type="button" className="button" onClick={() => setQuery('')}>
+                            Suche zurücksetzen
+                        </button>
+                    ) : (
+                        <a className="button primary" href="#/">
+                            Strecke planen
+                        </a>
+                    )}
                 </div>
             )}
 
@@ -116,9 +178,25 @@ export default function Tours({ tours, onChange, onDelete, onOpen, notify }: Pro
 
 function TourCard({ tour, onChange, onDelete, onOpen, notify }: Omit<Props, 'tours'> & { tour: Tour }) {
     const [asking, setAsking] = useState(false)
+    const [renaming, setRenaming] = useState(false)
+    const [draftName, setDraftName] = useState(tour.name)
     const today = localDate(new Date())
     const [day, setDay] = useState(today)
     const type = rideType(tour.typeId)
+
+    const saveRename = async () => {
+        const clean = draftName.trim()
+        if (!clean || clean === tour.name) {
+            setDraftName(tour.name)
+            setRenaming(false)
+            return
+        }
+        if (await onChange([{ ...tour, name: clean }])) {
+            setRenaming(false)
+            notify(`Umbenannt in „${clean}“.`)
+        }
+    }
+
     return (
         <li className="tour" style={{ '--sky': `light-dark(${type.sky[0]}, ${type.sky[1]})` } as React.CSSProperties}>
             <a href={`#/tour/${tour.id}`} className="tour-view">
@@ -126,11 +204,49 @@ function TourCard({ tour, onChange, onDelete, onOpen, notify }: Omit<Props, 'tou
                     <TrackShape points={tour.route.coords} width={300} height={130} />
                     <MiniProfile coords={tour.route.coords} color="var(--deep)" />
                 </span>
-                <h2>{tour.name}</h2>
+                {!renaming && <h2>{tour.name}</h2>}
                 <span>
                     {type.name}, {km(tour.route.distance)}, {hm(tour.route.ascend)}
                 </span>
             </a>
+            {renaming && (
+                <form
+                    className="rename-form"
+                    onSubmit={e => {
+                        e.preventDefault()
+                        saveRename()
+                    }}
+                >
+                    <input
+                        autoFocus
+                        maxLength={80}
+                        aria-label="Neuer Name der Tour"
+                        value={draftName}
+                        onChange={e => setDraftName(e.target.value)}
+                        onKeyDown={e => {
+                            if (e.key === 'Escape') {
+                                setDraftName(tour.name)
+                                setRenaming(false)
+                            }
+                        }}
+                    />
+                    <button className="button primary icon" aria-label="Namen speichern" title="Speichern">
+                        <Check size={18} />
+                    </button>
+                    <button
+                        type="button"
+                        className="button icon"
+                        aria-label="Umbenennen abbrechen"
+                        title="Abbrechen"
+                        onClick={() => {
+                            setDraftName(tour.name)
+                            setRenaming(false)
+                        }}
+                    >
+                        <X size={18} />
+                    </button>
+                </form>
+            )}
             {tour.rides.length > 0 && (
                 <ul className="rides" aria-label="Gefahren am">
                     {tour.rides.map((r, i) => (
@@ -170,6 +286,17 @@ function TourCard({ tour, onChange, onDelete, onOpen, notify }: Omit<Props, 'tou
                     </button>
                     <button className="button" onClick={() => onOpen(tour)}>
                         <MapIcon size={18} /> Karte
+                    </button>
+                    <button
+                        className="button icon"
+                        onClick={() => {
+                            setDraftName(tour.name)
+                            setRenaming(r => !r)
+                        }}
+                        aria-label={`${tour.name} umbenennen`}
+                        title="Umbenennen"
+                    >
+                        <Pencil size={18} />
                     </button>
                     <button className="button icon" onClick={() => onDelete(tour)} aria-label={`${tour.name} löschen`} title="Löschen">
                         <Trash2 size={18} />

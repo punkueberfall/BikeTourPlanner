@@ -16,13 +16,19 @@ export interface Plan {
     tourId: string | null
 }
 
+export interface HistoryEntry {
+    strokes: Stroke[]
+    name?: string
+    tourId?: string | null
+}
+
 export interface PlannerState extends Plan {
     route: Route | null
     routing: boolean
     error: string
     offline: boolean
-    past: Stroke[][]
-    future: Stroke[][]
+    past: HistoryEntry[]
+    future: HistoryEntry[]
     /** changes whenever the map should zoom to the route */
     fit: number
 }
@@ -57,8 +63,10 @@ function writeDraft(s: PlannerState) {
     }
 }
 
-const pushHistory = (past: Stroke[][], entry: Stroke[]) =>
+const pushHistory = (past: HistoryEntry[], entry: HistoryEntry) =>
     past.length >= MAX_UNDO ? [...past.slice(past.length - MAX_UNDO + 1), entry] : [...past, entry]
+
+const snapshotOf = (s: Plan): HistoryEntry => ({ strokes: s.strokes, name: s.name, tourId: s.tourId })
 
 export function usePlanner() {
     const [state, setState] = useState<PlannerState>(() => ({
@@ -140,8 +148,8 @@ export function usePlanner() {
         }
     }, [compute])
 
-    const setStrokes = (strokes: Stroke[]) => {
-        apply({ strokes, past: pushHistory(latest.current.past, latest.current.strokes), future: [] }, true)
+    const setStrokes = (strokes: Stroke[], extra?: Partial<Plan>) => {
+        apply({ strokes, ...extra, past: pushHistory(latest.current.past, snapshotOf(latest.current)), future: [] }, true)
         compute()
     }
 
@@ -152,7 +160,7 @@ export function usePlanner() {
         apply(
             {
                 ...plan,
-                past: plan.strokes ? pushHistory(latest.current.past, latest.current.strokes) : latest.current.past,
+                past: plan.strokes ? pushHistory(latest.current.past, snapshotOf(latest.current)) : latest.current.past,
                 future: [],
                 route,
                 routing: false,
@@ -174,20 +182,37 @@ export function usePlanner() {
             setStrokes(strokes.map(s => (s.length === 1 && s[0][0] === from[0] && s[0][1] === from[1] ? [to] : s)))
         },
         reverse: () => setStrokes([...latest.current.strokes].reverse().map(s => [...s].reverse())),
-        clear: () => {
-            setStrokes([])
-            apply({ tourId: null, name: '' }, true)
-        },
+        clear: () => setStrokes([], { tourId: null, name: '' }),
         undo: () => {
-            const { past, future, strokes } = latest.current
+            const { past, future } = latest.current
             if (!past.length) return
-            apply({ strokes: past[past.length - 1], past: past.slice(0, -1), future: [strokes, ...future].slice(0, MAX_UNDO) }, true)
+            const prev = past[past.length - 1]
+            apply(
+                {
+                    strokes: prev.strokes,
+                    ...(prev.name !== undefined ? { name: prev.name } : {}),
+                    ...(prev.tourId !== undefined ? { tourId: prev.tourId } : {}),
+                    past: past.slice(0, -1),
+                    future: [snapshotOf(latest.current), ...future].slice(0, MAX_UNDO),
+                },
+                true,
+            )
             compute()
         },
         redo: () => {
-            const { past, future, strokes } = latest.current
+            const { past, future } = latest.current
             if (!future.length) return
-            apply({ strokes: future[0], past: pushHistory(past, strokes), future: future.slice(1) }, true)
+            const next = future[0]
+            apply(
+                {
+                    strokes: next.strokes,
+                    ...(next.name !== undefined ? { name: next.name } : {}),
+                    ...(next.tourId !== undefined ? { tourId: next.tourId } : {}),
+                    past: pushHistory(past, snapshotOf(latest.current)),
+                    future: future.slice(1),
+                },
+                true,
+            )
             compute()
         },
         setFidelity: (fidelity: number) => {

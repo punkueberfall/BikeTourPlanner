@@ -1,5 +1,5 @@
 import { AlertTriangle, ArrowLeft, ArrowLeftRight, Pencil, Wind } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { checkRouteClosures, type RouteWarning } from '../lib/closures'
 import { dec, duration, hm, int, km, percent } from '../lib/format'
 import { placeKey, resolveRoutePlaces } from '../lib/places'
@@ -21,6 +21,8 @@ interface Props {
     onSettings: (patch: Partial<Settings>) => void
     /** only for saved tours: load it into the planner */
     onEdit?: () => void
+    /** reverse riding direction (e.g. from the live-wind return-leg suggestion) */
+    onReverse?: () => void
     /** persist resolved climb/destination names on the tour or draft */
     onPlaceNames?: (names: Record<string, string>) => void
     notify: Notify
@@ -28,7 +30,18 @@ interface Props {
 
 const COUNT = ['', 'Ein Anstieg', 'Zwei Anstiege', 'Drei Anstiege', 'Vier Anstiege', 'Fünf Anstiege', 'Sechs Anstiege']
 
-export default function RouteDetail({ name, typeId, route, back, settings, onSettings, onEdit, onPlaceNames, notify }: Props) {
+export default function RouteDetail({
+    name,
+    typeId,
+    route,
+    back,
+    settings,
+    onSettings,
+    onEdit,
+    onReverse,
+    onPlaceNames,
+    notify,
+}: Props) {
     const type = rideType(typeId)
     // the slider answers "what if", so it does not touch the saved FTP until the user says so
     const [ftp, setFtp] = useState(settings.ftp)
@@ -41,6 +54,7 @@ export default function RouteDetail({ name, typeId, route, back, settings, onSet
 
     const analysis = useAnalysis(route, typeId, { ftp, weight: settings.weight }, windOn && wind ? wind : undefined)!
     const [position, setPosition] = useState<number | null>(null)
+    const heroWrap = useRef<HTMLDivElement>(null)
     const [mapBox, mapWidth] = useWidth<HTMLDivElement>()
     const narrow = useMediaQuery('(max-width: 699px)')
     const [placeNames, setPlaceNames] = useState<Record<string, string>>(() => route.placeNames ?? {})
@@ -127,17 +141,19 @@ export default function RouteDetail({ name, typeId, route, back, settings, onSet
                     </p>
                 </div>
             </header>
-            <RouteHero
-                analysis={analysis}
-                typeId={typeId}
-                height={height}
-                position={position}
-                onPosition={setPosition}
-                placeNames={placeNames}
-                warnings={warnings}
-                selectedWarningId={selectedWarningId}
-                onSelectWarning={setSelectedWarningId}
-            />
+            <div ref={heroWrap}>
+                <RouteHero
+                    analysis={analysis}
+                    typeId={typeId}
+                    height={height}
+                    position={position}
+                    onPosition={setPosition}
+                    placeNames={placeNames}
+                    warnings={warnings}
+                    selectedWarningId={selectedWarningId}
+                    onSelectWarning={setSelectedWarningId}
+                />
+            </div>
             <div className="band">
                 <dl className="wrap figures large">
                     <div>
@@ -174,6 +190,7 @@ export default function RouteDetail({ name, typeId, route, back, settings, onSet
                                     onClick={() => {
                                         if (w.at !== undefined) setPosition(w.at)
                                         setSelectedWarningId(active ? null : w.id)
+                                        if (!active) heroWrap.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
                                     }}
                                     title="Im Höhenprofil anzeigen"
                                 >
@@ -278,7 +295,13 @@ export default function RouteDetail({ name, typeId, route, back, settings, onSet
                                 </span>
                                 {windSummary.stats.preferReverse && (
                                     <span className="wind-tip">
-                                        <ArrowLeftRight size={15} aria-hidden="true" /> Tipp: Umgekehrt fahren bringt dir auf dem Rückweg spürbar mehr Rückenwind!
+                                        <ArrowLeftRight size={15} aria-hidden="true" />
+                                        <span>Tipp: Umgekehrt fahren bringt dir auf dem Rückweg spürbar mehr Rückenwind!</span>
+                                        {onReverse && (
+                                            <button type="button" className="link wind-reverse" onClick={onReverse}>
+                                                Richtung umkehren
+                                            </button>
+                                        )}
                                     </span>
                                 )}
                             </div>

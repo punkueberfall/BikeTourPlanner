@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { date, duration, hm, int, km } from '../lib/format'
 import { localDate } from '../lib/gpx'
@@ -48,11 +49,14 @@ export default function Analytics({ tours, settings }: { tours: Tour[]; settings
             <YearClimb rides={rides} year={year} metric={metric}>
                 <h1>{year === new Date().getFullYear() ? 'Dein Radjahr bis heute' : `Dein Radjahr ${year}`}</h1>
                 <div className="filters">
-                    <select aria-label="Jahr" value={year} onChange={e => setChosen(Number(e.target.value))}>
-                        {years.map(y => (
-                            <option key={y}>{y}</option>
-                        ))}
-                    </select>
+                    <span className="select-wrap year-select">
+                        <select aria-label="Jahr" value={year} onChange={e => setChosen(Number(e.target.value))}>
+                            {years.map(y => (
+                                <option key={y}>{y}</option>
+                            ))}
+                        </select>
+                        <ChevronDown size={16} className="select-chevron" aria-hidden="true" />
+                    </span>
                     <div className="tabs" role="group" aria-label="Messwert">
                         <button aria-pressed={metric === 'distance'} onClick={() => setMetric('distance')}>
                             Kilometer
