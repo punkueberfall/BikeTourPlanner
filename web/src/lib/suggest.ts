@@ -120,6 +120,8 @@ export async function suggest(search: Search, signal?: AbortSignal): Promise<Sug
             if (!best || Math.abs(km - target) < Math.abs(best.route.distance / 1000 - target))
                 best = { route, points, heading }
             if (km >= min && km <= max) break
+            // a waypoint in a lake sends the route all the way around it; shorter tries rarely help and are slow
+            if (km > target * 2) break
             size *= Math.min(1.8, Math.max(0.5, target / Math.max(km, 0.1)))
         }
         return best

@@ -18,8 +18,9 @@ Copy-Item (Join-Path (Split-Path $jar) 'profiles2/lookups.dat') (Join-Path $root
 $heap = if ($env:BROUTER_HEAP) { $env:BROUTER_HEAP } else { '2g' }
 Push-Location $root
 try {
+    # 8 s are plenty for 200 km; a point in the sea would otherwise block a core for as long as allowed
     # 64 requests at once: with fewer, BRouter stops the oldest one while a search is running
-    & $java "-Xmx$heap" '-DusePOSTRequests=true' '-DmaxRunningTime=60' '-DmemoryClass=64' -cp $jar `
+    & $java "-Xmx$heap" '-DusePOSTRequests=true' '-DmaxRunningTime=8' '-DmemoryClass=64' -cp $jar `
         btools.server.RouteServer data/segments profiles profiles 17777 64 127.0.0.1
 } finally {
     Pop-Location

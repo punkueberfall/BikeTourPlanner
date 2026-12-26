@@ -42,10 +42,13 @@ export class RoutingError extends Error {
     readonly offline: boolean
     /** index of the point that cannot be reached, if BRouter names one */
     readonly point?: number
-    constructor(message: string, offline = false, point?: number) {
+    /** BRouter gave up after its time limit */
+    readonly timeout: boolean
+    constructor(message: string, offline = false, point?: number, timeout = false) {
         super(message)
         this.offline = offline
         this.point = point
+        this.timeout = timeout
     }
 }
 
@@ -104,7 +107,7 @@ async function request(req: RouteRequest, points: Point2[], signal?: AbortSignal
         return JSON.parse(text).features[0]
     } catch {
         // BRouter explains errors in plain text, sometimes with status 200
-        throw new RoutingError(translate(text), false, unreachable(text))
+        throw new RoutingError(translate(text), false, unreachable(text), TIMEOUT.test(text))
     }
 }
 
@@ -116,7 +119,10 @@ function unreachable(message: string): number | undefined {
     return unmapped ? Number(unmapped[1]) : undefined
 }
 
+const TIMEOUT = /timeout after/i
+
 function translate(message: string): string {
+    if (TIMEOUT.test(message)) return 'Die Berechnung dauert zu lange. Liegt ein Punkt im Wasser oder abseits aller Wege?'
     if (/datafile .* not found/i.test(message)) return 'Für diese Gegend ist keine Karte geladen.'
     if (/not mapped/i.test(message)) return 'Hier ist kein befahrbarer Weg in der Nähe.'
     if (/island|no track/i.test(message)) return 'Zwischen diesen Punkten gibt es keine durchgehende Radverbindung.'
@@ -130,7 +136,7 @@ export async function fetchRoute(req: RouteRequest, signal?: AbortSignal): Promi
             return toRoute(await request(req, points, signal), req.flexible ? undefined : points)
         } catch (e) {
             const last = points.length - 1
-            if (!req.flexible || last < 2 || !(e instanceof RoutingError) || e.offline || e.point === 0 || e.point === last) throw e
+            if (!req.flexible || last < 2 || !(e instanceof RoutingError) || e.offline || e.timeout || e.point === 0 || e.point === last) throw e
             // without a hint which point is to blame, every other one goes
             points = points.filter((_, i) => (e.point === undefined ? i % 2 === 0 || i === last : i !== e.point))
         }

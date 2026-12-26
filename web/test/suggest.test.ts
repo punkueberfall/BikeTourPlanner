@@ -1,7 +1,7 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { metres } from '../src/lib/routing'
 import type { WaysId } from '../src/lib/rideTypes'
-import { fits, pickDiverse, retraced, score, shapePoints, type Search, type Suggestion } from '../src/lib/suggest'
+import { fits, pickDiverse, retraced, score, shapePoints, suggest, type Search, type Suggestion } from '../src/lib/suggest'
 import { line, route } from './helpers'
 
 const search: Search = { start: [15.44, 47.07], typeId: 'tour', shape: 'loop', length: [45, 55], ascend: [400, 600], ways: 'any' }
@@ -52,4 +52,28 @@ it('takes both limits literally, and an open upper end as no limit', () => {
     expect(fits(r(55_100, 500), search)).toBe(false)
     expect(fits(r(50_000, 399), search)).toBe(false)
     expect(fits(r(50_000, 9000), { ...search, ascend: [400, Infinity] })).toBe(true)
+})
+
+it('corrects the length of a direction, but gives up on one that is far too long', async () => {
+    const calls = async (km: number) => {
+        const f = vi.fn(async () => ({
+            status: 200,
+            text: async () =>
+                JSON.stringify({
+                    features: [
+                        {
+                            properties: { 'track-length': String(km * 1000), 'filtered ascend': '500', messages: [['Distance', 'WayTags']] },
+                            geometry: { coordinates: line([400, 400, 400]) },
+                        },
+                    ],
+                }),
+        }))
+        vi.stubGlobal('fetch', f)
+        await suggest(search)
+        vi.unstubAllGlobals()
+        return f.mock.calls.length
+    }
+    const directions = await calls(50)
+    expect(await calls(70)).toBe(directions * 3)
+    expect(await calls(150)).toBe(directions)
 })

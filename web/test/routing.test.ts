@@ -93,6 +93,12 @@ describe('fetchRoute', () => {
         await fetchRoute({ ...base, points: [[15, 47], [15.1, 47], [15.2, 47], [15.3, 47]] })
         expect(sent(f, 1).get('lonlats')).toBe('15.000000,47.000000|15.200000,47.000000|15.300000,47.000000')
     })
+    it('does not try again after the time limit', async () => {
+        const f = vi.fn().mockResolvedValue(failure(400, 'pass0 timeout after 8 seconds\n'))
+        vi.stubGlobal('fetch', f)
+        await expect(fetchRoute(base)).rejects.toMatchObject({ message: expect.stringContaining('dauert zu lange'), timeout: true, offline: false })
+        expect(f).toHaveBeenCalledTimes(1)
+    })
     it('explains server errors and recognises a missing server', async () => {
         const f = vi.fn()
         vi.stubGlobal('fetch', f)
