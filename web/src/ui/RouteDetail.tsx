@@ -8,7 +8,7 @@ import { rideType } from '../lib/rideTypes'
 import { metres, type Route } from '../lib/routing'
 import { loadSyncToken, type Settings } from '../lib/store'
 import { analyzeWind, fetchWind, formatHalfWind, windCompass, type LiveWeather } from '../lib/weather'
-import { ExportButtons, SurfaceBar, TrackShape, type Notify } from './bits'
+import { ExportButtons, LookupsToggle, SurfaceBar, TrackShape, type Notify } from './bits'
 import RouteHero, { useAnalysis, useWidth } from './RouteHero'
 import { useMediaQuery } from './useMediaQuery'
 
@@ -78,6 +78,7 @@ export default function RouteDetail({
     // Resolve pass/summit names for major climbs & destination via keyless Photon (cached on tour)
     useEffect(() => {
         setPlaceNames(route.placeNames ?? {})
+        if (!settings.lookups) return
         const controller = new AbortController()
         resolveRoutePlaces(profile, climbs, route.placeNames ?? {}, controller.signal).then(resolved => {
             if (controller.signal.aborted) return
@@ -87,18 +88,19 @@ export default function RouteDetail({
             if (nextKeys.length > prevKeys.length) onPlaceNames?.(resolved)
         })
         return () => controller.abort()
-    }, [route, profile, climbs])
+    }, [route, profile, climbs, settings.lookups])
 
     useEffect(() => {
         setReport(NO_REPORT)
         setSelectedWarningId(null)
+        if (!settings.lookups) return
         const controller = new AbortController()
         checkRouteClosures(profile, loadSyncToken(), controller.signal).then(report => {
             if (controller.signal.aborted) return
             setReport(report)
         })
         return () => controller.abort()
-    }, [profile])
+    }, [profile, settings.lookups])
 
     const toggleWind = async () => {
         if (windOn) {
@@ -180,7 +182,7 @@ export default function RouteDetail({
                     </div>
                 </dl>
             </div>
-            {warnings.length + unchecked.length > 0 && (
+            {(!settings.lookups || warnings.length + unchecked.length > 0) && (
                 <section className="warnings-band" aria-label="Sperren und Hinweise auf der Strecke">
                     <div className="wrap warnings-list">
                         {warnings.map(w => {
@@ -224,7 +226,12 @@ export default function RouteDetail({
                                 Gerade nicht prüfbar: {unchecked.join(', ')}. Dort kann es trotzdem Hinweise geben.
                             </p>
                         )}
-                        {!tomtomEnabled && (
+                        {!settings.lookups && (
+                            <p className="warning-note" role="status">
+                                Automatische Abfragen sind aus: Sperren, Baustellen und Schnee wurden nicht geprüft.
+                            </p>
+                        )}
+                        {settings.lookups && !tomtomEnabled && (
                             <p className="warning-note">
                                 Tipp: Mit optionalem <code>TOMTOM_API_KEY</code> am NAS werden zusätzlich tagesaktuelle
                                 Live-Vollsperrungen geprüft.
@@ -405,6 +412,10 @@ export default function RouteDetail({
                         Komoot und Garmin nehmen Strecken nur als Datei an. Die App lädt sie und öffnet die passende
                         Importseite.
                     </p>
+                </div>
+                <div>
+                    <h2>Datenschutz</h2>
+                    <LookupsToggle on={settings.lookups} onChange={lookups => onSettings({ lookups })} />
                 </div>
             </section>
         </main>

@@ -7,6 +7,21 @@ import type { Point3, Route } from '../lib/routing'
 
 export type Notify = (text: string, action?: { label: string; run: () => void }) => void
 
+export function LookupsToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+    return (
+        <label className="lookups">
+            <input type="checkbox" checked={on} onChange={e => onChange(e.target.checked)} />
+            <span>
+                Ortsnamen und Sperren automatisch abfragen
+                <small>
+                    Sendet Koordinaten an Photon, Open-Meteo, OpenStreetMap (Overpass) und, falls am NAS eingerichtet,
+                    TomTom. Suche, Live-Wind und Kartenbilder sind davon nicht betroffen.
+                </small>
+            </span>
+        </label>
+    )
+}
+
 export function saveFile(name: string, content: string, type: string) {
     const url = URL.createObjectURL(new Blob([content], { type }))
     const link = document.createElement('a')

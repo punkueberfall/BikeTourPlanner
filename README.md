@@ -174,6 +174,26 @@ See the full **[Architecture Review](docs/architecture-review-and-roadmap.md)**,
 
 ---
 
+## Privacy / Datenschutz
+
+The browser or the NAS sends location data to these providers (longitude/latitude; decimals ≈ precision: 5 ≈ 1 m, 4 ≈ 11 m):
+
+| Provider | What is sent | When | Can be switched off |
+|----------|--------------|------|---------------------|
+| Photon | destination (only if > 400 m from the start) and up to 6 climb summits, 5 decimals | automatically on opening route details; names are cached | yes |
+| Open-Meteo | highest point of the route, or the picked pass, 4 decimals | automatically for every planned or opened route (highest route point). A picked pass is checked on its own only while there is no route analysis yet | yes |
+| Overpass (direct or via the NAS) | boxes around the whole route or pass with a 0.005° margin. Sent directly: 4 decimals. With a NAS: the browser sends 4 decimals to the NAS, which rounds them outwards to a 0.05° grid before asking Overpass | same triggers as Open-Meteo above | yes |
+| TomTom (via the NAS, only with `TOMTOM_API_KEY`) | boxes with a 0.01° margin; the browser sends 4 decimals to the NAS, which rounds them outwards to a 0.05° grid before asking TomTom | same triggers as Open-Meteo above | yes |
+| Photon | search text and map centre, 4 decimals | while typing in the place search | only by not searching |
+| Open-Meteo | route midpoint or search start, 4 decimals | only with *Live-Wind* | off unless chosen |
+| OpenFreeMap, Tilezen (AWS) | map tiles of the visible area (the area itself reveals the location) | whenever the map is shown | no |
+
+The checkbox **„Ortsnamen und Sperren automatisch abfragen“** (planner panel and route details, on by default, stored per device) controls the rows marked *yes*. When it is off, the app states that closures were not checked; names already saved with a tour are still shown.
+
+Ist der Haken aus, werden keine Ortsnamen, Sperren, Baustellen oder Schneelagen automatisch abgefragt. Suche, Live-Wind und Kartenkacheln bleiben davon unberührt.
+
+---
+
 ## Security & Configuration / Sicherheit & Konfiguration
 
 BikeTourPlanner has **no built-in login** — it is designed for `localhost`, a private LAN, or behind **Cloudflare Zero Trust Access**. `nas/nginx.conf` enforces a strict `Content-Security-Policy` (`script-src 'self'`), `Cross-Origin-Opener-Policy`, `X-Frame-Options: DENY`, and exposes only `location = /brouter` + `/api/`; all NAS containers run hardened (`no-new-privileges`, `cap_drop: ALL`, non-root `routing` & `sync`, `read_only: true` + `tmpfs` on all 3 services), `nas/Dockerfile` pins all base images by multi-arch SHA-256 digest and verifies BRouter with `sha256sum`, and `.github/dependabot.yml` tracks updates for `npm`, `docker`, and `github-actions`. Set `CF_ACCESS_TEAM_DOMAIN` + `CF_ACCESS_AUD` for cryptographic RS256 JWT verification of `Cf-Access-Jwt-Assertion`.

@@ -26,7 +26,7 @@ import { loadSyncToken, loadViewport, type Settings } from '../lib/store'
 import { fits, suggest, type Range, type Search, type Shape, type Suggestion } from '../lib/suggest'
 import { analyzeWind, fetchWind, formatHalfWind, type LiveWeather } from '../lib/weather'
 import type { Planner as PlannerApi } from '../usePlanner'
-import { ExportButtons, type Notify } from './bits'
+import { ExportButtons, LookupsToggle, type Notify } from './bits'
 import { Fidelity, PlaceSearch, PointList, Ridge, RIDGES, WaysNote } from './planner/Controls'
 import { FindPanel } from './planner/FindPanel'
 import RouteHero, { useAnalysis } from './RouteHero'
@@ -46,13 +46,14 @@ const NO_ROUTES: never[] = []
 interface Props {
     planner: PlannerApi
     settings: Settings
+    onSettings: (patch: Partial<Settings>) => void
     dark: boolean
     isSaved: boolean
     onSave: () => void
     notify: Notify
 }
 
-export default function Planner({ planner, settings, dark, isSaved, onSave, notify }: Props) {
+export default function Planner({ planner, settings, onSettings, dark, isSaved, onSave, notify }: Props) {
     const { state } = planner
     const type = rideType(state.typeId)
     const [tab, setTab] = useState<'draw' | 'find'>('draw')
@@ -87,6 +88,10 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
     // Check pass/road closures & summit snow for active route (or searched pass before drawing)
     useEffect(() => {
         const controller = new AbortController()
+        if (!settings.lookups) {
+            setReport(NO_REPORT)
+            return
+        }
         if (analysis) {
             const t = window.setTimeout(() => {
                 checkRouteClosures(analysis.profile, loadSyncToken(), controller.signal).then(r => {
@@ -106,7 +111,7 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
         }
         setReport(NO_REPORT)
         return () => controller.abort()
-    }, [analysis, focus])
+    }, [analysis, focus, settings.lookups])
     useEffect(
         () => () => {
             search.current?.abort()
@@ -431,6 +436,7 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                             }}
                         />
                     )}
+                    <LookupsToggle on={settings.lookups} onChange={lookups => onSettings({ lookups })} />
                 </div>
             </aside>
 
@@ -541,6 +547,11 @@ export default function Planner({ planner, settings, dark, isSaved, onSave, noti
                         <a className="link" href="#/strecke">
                             Details
                         </a>
+                    </div>
+                )}
+                {!settings.lookups && (state.route || focus?.isPass) && !state.error && (
+                    <div className="map-warning warning-warn" role="status">
+                        <span>Sperren nicht geprüft: automatische Abfragen sind aus.</span>
                     </div>
                 )}
                 {state.error && (
