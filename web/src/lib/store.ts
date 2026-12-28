@@ -46,14 +46,16 @@ export function saveSyncUser(user: string) {
 }
 
 /** Everyone who signs in on this browser has their own tours; the first account keeps the original names. */
-function ownName(name: string): string {
+export function accountKey(): string {
     const user = loadSyncUser()
-    return !user || user === localStorage.getItem('first-sync-user') ? name : `${name}:${user}`
+    return !user || user === localStorage.getItem('first-sync-user') ? '' : `:${user}`
 }
 
+const ownName = (name: string, account?: string) => name + (account ?? accountKey())
+
 const opened = new Map<string, Promise<IDBDatabase>>()
-function database(): Promise<IDBDatabase> {
-    const name = ownName('bike-tour-planner')
+function database(account?: string): Promise<IDBDatabase> {
+    const name = ownName('bike-tour-planner', account)
     let db = opened.get(name)
     if (!db) {
         db = new Promise((resolve, reject) => {
@@ -72,8 +74,8 @@ function database(): Promise<IDBDatabase> {
 
 const newestFirst = (tours: Tour[]) => tours.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 
-export async function loadTours(): Promise<Tour[]> {
-    const db = await database()
+export async function loadTours(account?: string): Promise<Tour[]> {
+    const db = await database(account)
     return new Promise((resolve, reject) => {
         const request = db.transaction('tours').objectStore('tours').getAll()
         request.onsuccess = () => resolve(newestFirst(request.result))
@@ -85,8 +87,8 @@ export async function loadTours(): Promise<Tour[]> {
  * Turns the stored tours into the list that `change` returns, in one transaction, so that another tab cannot write in
  * between. Resolves once it is committed, so a reported save is really on disk.
  */
-export async function changeTours(change: (stored: Tour[]) => Tour[]): Promise<Tour[]> {
-    const db = await database()
+export async function changeTours(change: (stored: Tour[]) => Tour[], account?: string): Promise<Tour[]> {
+    const db = await database(account)
     return new Promise((resolve, reject) => {
         const tx = db.transaction('tours', 'readwrite')
         const store = tx.objectStore('tours')
@@ -258,9 +260,10 @@ export function saveViewport(viewport: Viewport) {
     }
 }
 
-export function loadDeletedTours(): Record<string, string> {
+/** `account`: an `accountKey()` taken earlier, for writes that finish after the account may have changed. */
+export function loadDeletedTours(account?: string): Record<string, string> {
     try {
-        const raw: unknown = JSON.parse(localStorage.getItem(ownName('deleted-tours')) ?? '{}')
+        const raw: unknown = JSON.parse(localStorage.getItem('deleted-tours' + (account ?? accountKey())) ?? '{}')
         if (!isRecord(raw)) return {}
         const out: Record<string, string> = {}
         for (const [k, v] of Object.entries(raw)) if (isDate(v)) out[k] = v
@@ -270,12 +273,23 @@ export function loadDeletedTours(): Record<string, string> {
     }
 }
 
-export function saveDeletedTours(deleted: Record<string, string>) {
+export function saveDeletedTours(deleted: Record<string, string>, account?: string) {
     try {
-        localStorage.setItem(ownName('deleted-tours'), JSON.stringify(deleted))
+        localStorage.setItem('deleted-tours' + (account ?? accountKey()), JSON.stringify(deleted))
     } catch {
         // private mode or full storage
     }
+}
+
+/** Writes only deletion-note changes whose entry is still identical to `before`; concurrent edits stay intact. */
+export function saveMergedDeletions(before: Record<string, string>, merged: Record<string, string>, account: string) {
+    const current = loadDeletedTours(account)
+    for (const id of new Set([...Object.keys(before), ...Object.keys(merged)])) {
+        if (current[id] !== before[id]) continue
+        if (merged[id]) current[id] = merged[id]
+        else delete current[id]
+    }
+    saveDeletedTours(current, account)
 }
 
 export function loadSyncToken(): string {

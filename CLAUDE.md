@@ -39,7 +39,8 @@ npm run screenshots                  # walkthrough, regenerates docs/*.jpg (need
 - `lib/routing.ts` sends requests and leaves out waypoints that cannot be reached. `lib/sketch.ts` turns strokes into a request; `fidelityToParams()` maps the 0-100 slider to the distance between waypoints. `lib/suggest.ts` searches and ranks routes.
 - `lib/profile.ts` holds the elevation samples, climbs and the riding-time model. Pass it `route.distance`, because the geometry is about 1 % shorter.
 - `lib/store.ts`: tours in IndexedDB, settings in localStorage. `Tour` is also the backup format, so change it only in a compatible way.
-- `usePlanner.ts` is the state of the current plan (strokes, undo, routing, draft). `App.tsx` has the hash routes, saving and theme.
+- `usePlanner.ts` is the state of the current plan (strokes, undo, routing, draft, retry while the server is down).
+- `useTours.ts` loads and writes saved tours, `useSync.ts` does sync and account changes, `useToasts.ts` the notifications. `App.tsx` only composes them: hash routes, theme, install.
 - `ui/Planner.tsx` is the start page: settings in `.panel` (a sheet on phones, below 800 px), result in `.dock`. Messages belong on the map, because the sheet is usually closed.
 - The app also runs over plain HTTP on a NAS: no `crypto.randomUUID`, no geolocation, no service worker there.
 - `ui/RouteHero.tsx` is the panorama, `ui/MapView.tsx` the map and the pointer handling for drawing.
