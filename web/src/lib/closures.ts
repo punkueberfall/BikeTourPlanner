@@ -104,7 +104,7 @@ export function nearestProfileIndex(point: Point2, positions: Point2[]): number 
     return bestIdx
 }
 
-/** Whether the line passes within `maxM` metres; measured to its segments, which are over 300 m long on long routes. */
+/** Whether the line passes within `maxM` metres; measured to its segments, so a coarse line works too. */
 export function isNear(point: Point2, line: Point2[], maxM: number): boolean {
     const margin = maxM / 111_000
     const squeeze = Math.cos((point[1] * Math.PI) / 180)

@@ -71,6 +71,15 @@ interface Props {
 }
 
 const MAJOR_CLIMB_GAIN_M = 120
+const MAX_DRAWN = 600
+
+/** Sample indices to draw: the analysis is much finer than the chart needs. Climb ends stay, so markings lie on the road. */
+function drawn(last: number, climbs: Climb[]): number[] {
+    const stride = Math.max(1, Math.ceil(last / MAX_DRAWN))
+    const indices = new Set([0, last, ...climbs.flatMap(c => [c.from, c.to])])
+    for (let i = stride; i < last; i += stride) indices.add(i)
+    return [...indices].sort((a, b) => a - b)
+}
 
 /** The elevation profile as a mountain panorama: the route is the road on the ridge, a rider marks the position. */
 export default function RouteHero({
@@ -106,7 +115,8 @@ export default function RouteHero({
         const left = height < 200 ? 72 : pad
         const x = (i: number) => left + (i / last) * (width - left - pad)
         const y = (v: number) => ground - ((v - low) / span) * height * 0.48
-        const path = (f: (i: number) => number) => e.map((_, i) => `${x(i).toFixed(1)} ${f(i).toFixed(1)}`).join('L')
+        const indices = drawn(last, climbs)
+        const path = (list: number[]) => list.map(i => `${x(i).toFixed(1)} ${y(e[i]).toFixed(1)}`).join('L')
         const ridge = (lift: number, scale: number, shift: number) => {
             const n = 60
             const at = (k: number) => e[Math.round(((((k / n + shift) % 1) + 1) % 1) * last)]
@@ -122,13 +132,14 @@ export default function RouteHero({
             y,
             pad,
             left,
-            road: path(i => y(e[i])),
+            road: path(indices),
+            climbRoads: climbs.map(c => path(indices.filter(i => i >= c.from && i <= c.to))),
             back: ridge(0.56, 0.3, 0.37),
             middle: ridge(0.68, 0.28, 0.71),
             peak: e.indexOf(top),
             top,
         }
-    }, [e, last, width, height])
+    }, [e, climbs, last, width, height])
 
     useEffect(() => {
         if (!playing) return
@@ -165,13 +176,15 @@ export default function RouteHero({
         `nach ${duration(times[at])}`,
     ].filter((v): v is string => !!v)
 
+    // the rider leans with the road as drawn, not with a few metres of it
+    const lean = Math.max(3, Math.round(last / 200))
     const angle = Math.max(
         -32,
         Math.min(
             32,
             (Math.atan2(
-                y(e[Math.min(last, at + 3)]) - y(e[Math.max(0, at - 3)]),
-                x(Math.min(last, at + 3)) - x(Math.max(0, at - 3)),
+                y(e[Math.min(last, at + lean)]) - y(e[Math.max(0, at - lean)]),
+                x(Math.min(last, at + lean)) - x(Math.max(0, at - lean)),
             ) *
                 180) /
                 Math.PI,
@@ -303,15 +316,8 @@ export default function RouteHero({
                         fill="var(--deep)"
                     />
                     <path d={`M${scene.road}`} className="hero-road" />
-                    {climbs.map(c => (
-                        <path
-                            key={c.from}
-                            className="hero-climb"
-                            d={`M${e
-                                .slice(c.from, c.to + 1)
-                                .map((v, k) => `${x(c.from + k).toFixed(1)} ${y(v).toFixed(1)}`)
-                                .join('L')}`}
-                        />
+                    {climbs.map((c, i) => (
+                        <path key={c.from} className="hero-climb" d={`M${scene.climbRoads[i]}`} />
                     ))}
                     {climbs.map((c, i) => {
                         const label = climbLabels.get(i)
