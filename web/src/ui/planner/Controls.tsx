@@ -306,7 +306,10 @@ export function PlaceSearch({ bias, onPick }: { bias: () => Point2; onPick: (pla
                     type="search"
                     value={query}
                     onFocus={() => results.length && setOpen(true)}
-                    onChange={e => setQuery(e.target.value)}
+                    onChange={e => {
+                        setQuery(e.target.value)
+                        setResults([])
+                    }}
                     onKeyDown={e => {
                         if (e.key === 'Escape') {
                             setOpen(false)
