@@ -8,8 +8,6 @@ services:
       target: routing
     container_name: biketourplanner-brouter-routing
     environment:
-      # map tiles of 5 x 5 degrees, named after their south-west corner; missing ones are loaded at the start
-      TILES: ${TILES:-E0_N40 E0_N45 E0_N50 E5_N40 E5_N45 E5_N50 E10_N40 E10_N45 E10_N50 E15_N45 W5_N40 W5_N45 E120_N20 E120_N25}
       # time limit per route
       MAX_SECONDS: ${MAX_SECONDS:-20}
     volumes:
@@ -41,6 +39,8 @@ services:
       DATA_DIR: /data
       SEGMENTS_DIR: /app/segments
       BROUTER_UPSTREAM: http://routing:17777
+      # map tiles of 5 x 5 degrees, named after their south-west corner; missing ones are loaded at the start
+      TILES: ${TILES:-E0_N40 E0_N45 E0_N50 E5_N40 E5_N45 E5_N50 E10_N40 E10_N45 E10_N50 E15_N45 W5_N40 W5_N45 E120_N20 E120_N25}
       # Automatically download missing 5x5° .rd5 tiles on first route request in a new region
       AUTO_DOWNLOAD_TILES: ${AUTO_DOWNLOAD_TILES:-true}
       MIN_FREE_DISK_MB: ${MIN_FREE_DISK_MB:-500}
