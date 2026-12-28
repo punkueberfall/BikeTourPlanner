@@ -11,7 +11,7 @@ import {
     type Stroke,
 } from './lib/sketch'
 import type { WaysId } from './lib/rideTypes'
-import { storedWays, type Tour } from './lib/store'
+import { dropEmptyStrokes, storedWays, type Tour } from './lib/store'
 
 export interface Plan {
     strokes: Stroke[]
@@ -47,7 +47,15 @@ const DRAFT_DEBOUNCE_MS = 250
 function loadDraft(): Plan & { route: Route | null } {
     try {
         const draft = JSON.parse(localStorage.getItem('draft') ?? 'null')
-        return { ...EMPTY, route: null, ...(Array.isArray(draft?.strokes) && { ...draft, ways: storedWays(draft) }) }
+        return {
+            ...EMPTY,
+            route: null,
+            ...(Array.isArray(draft?.strokes) && {
+                ...draft,
+                strokes: dropEmptyStrokes(draft.strokes),
+                ways: storedWays(draft),
+            }),
+        }
     } catch {
         return { ...EMPTY, route: null }
     }
@@ -267,7 +275,7 @@ export function usePlanner() {
         showTour: (t: Tour) =>
             show(
                 {
-                    strokes: t.strokes,
+                    strokes: dropEmptyStrokes(t.strokes),
                     fidelity: t.fidelity,
                     ways: storedWays(t),
                     typeId: t.typeId,

@@ -160,6 +160,9 @@ export function isTour(t: unknown): t is Tour {
     return true
 }
 
+/** A stroke without points crashes the planner. Dropped rather than rejected: such tours may already be stored or synced. */
+export const dropEmptyStrokes = (strokes: Stroke[]) => strokes.filter(s => s.length)
+
 export function parseBackup(json: string): Tour[] {
     let data: unknown
     try {
@@ -169,7 +172,7 @@ export function parseBackup(json: string): Tour[] {
     }
     if (!isRecord(data) || data.app !== 'bike-tour-planner' || !Array.isArray(data.tours) || !data.tours.every(isTour))
         throw new Error('Die Datei ist kein gültiges Backup.')
-    return data.tours
+    return data.tours.map(t => ({ ...t, strokes: dropEmptyStrokes(t.strokes) }))
 }
 
 export interface Settings {
