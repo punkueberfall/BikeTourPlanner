@@ -22,3 +22,6 @@ export function date(iso: string): string {
 
 const COMPASS = ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten']
 export const compass = (heading: number) => COMPASS[Math.round(heading / 45) % 8]
+
+export const walkingLabel = (walking: readonly { from: number; to: number }[]) =>
+    `${int(Math.ceil(walking.reduce((m, w) => m + w.to - w.from, 0)))} m schieben`

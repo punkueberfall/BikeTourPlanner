@@ -247,7 +247,11 @@ try {
         const [a, b] = [await middle('.pin-start'), await middle('.pin-finish')]
         return Math.hypot(a[0] - b[0], a[1] - b[1])
     }
+    // A suggested route and the preceding place search leave a variable camera zoom.
+    // Establish a distant starting view before testing that reopening fits the route.
+    for (let i = 0; i < 3 && (await spread()) > 140; i++) await zoomOut(1)
     const small = await spread()
+    assert.ok(small > 0 && small <= 140, `Could not establish zoomed-out view: ${small}`)
     await go('#/touren', '.tour')
     await click('Karte')
     await page.waitForSelector('.maplibregl-canvas', { visible: true })

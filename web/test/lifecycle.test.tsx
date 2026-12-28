@@ -3,8 +3,14 @@ import 'fake-indexeddb/auto'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { changeTours, loadRiderUpdatedAt, loadSettings, loadSyncUser, loadTours } from '../src/lib/store'
-import { loadDeletedTours, saveDeletedTours } from '../src/lib/store'
+import {
+    changeTours,
+    loadRiderUpdatedAt,
+    loadSettings,
+    loadSyncUser,
+    loadTourSnapshot,
+    loadTours,
+} from '../src/lib/store'
 import * as store from '../src/lib/store'
 import { usePlanner } from '../src/usePlanner'
 import { useToasts } from '../src/useToasts'
@@ -177,6 +183,15 @@ describe('recovery', () => {
 function signIn(user: string) {
     localStorage.setItem('first-sync-user', 'nobody')
     localStorage.setItem('sync-user', user)
+}
+
+const loadDeletedTours = async (account?: string) => (await loadTourSnapshot(account)).deleted
+
+function saveDeletedTours(deleted: Record<string, string>, account?: string) {
+    return changeTours((tours, markers) => {
+        Object.assign(markers, deleted)
+        return tours
+    }, account)
 }
 
 const noSyncServer = () =>
@@ -370,7 +385,7 @@ describe('deleting and restoring', () => {
         const app = mount(useApp)
         await until(() => expect(app.current.tours).toHaveLength(1))
         await act(() => app.current.remove(app.current.tours![0]))
-        expect(Object.keys(loadDeletedTours())).toEqual(['x'])
+        expect(Object.keys(await loadDeletedTours())).toEqual(['x'])
         return { app, undo: app.current.toasts.find(t => t.action)!.action! }
     }
 
@@ -381,7 +396,7 @@ describe('deleting and restoring', () => {
         await until(() => expect(app.current.tours).toHaveLength(1))
 
         expect((await loadTours()).map(t => t.id)).toEqual(['x'])
-        expect(loadDeletedTours()).toEqual({})
+        expect(await loadDeletedTours()).toEqual({})
     })
 
     it('restores nothing after the account changed', async () => {
@@ -392,16 +407,19 @@ describe('deleting and restoring', () => {
         await settle()
 
         expect(await loadTours()).toEqual([])
-        expect(loadDeletedTours()).toEqual({})
+        expect(await loadDeletedTours()).toEqual({})
         signIn('undo-anna')
         expect(await loadTours()).toEqual([])
-        expect(Object.keys(loadDeletedTours())).toEqual(['x'])
+        expect(Object.keys(await loadDeletedTours())).toEqual(['x'])
     })
 
     /** The transaction is aborted by its first write, which comes after the change callback. */
-    async function abortedWrite(user: string, write: 'put' | 'delete', seed: string[]) {
+    async function abortedWrite(user: string, write: 'put' | 'delete', seed: string[], deleted = {}) {
         signIn(user)
-        await changeTours(() => seed.map(id => tour({ id })))
+        await changeTours((_, markers) => {
+            Object.assign(markers, deleted)
+            return seed.map(id => tour({ id }))
+        })
         noSyncServer()
         const notify = vi.fn()
         const app = mount(useSpied(notify))
@@ -420,20 +438,19 @@ describe('deleting and restoring', () => {
         await act(() => app.current.remove(app.current.tours![0]))
 
         expect((await loadTours()).map(t => t.id)).toEqual(['x'])
-        expect(loadDeletedTours()).toEqual({})
+        expect(await loadDeletedTours()).toEqual({})
         expect(notify.mock.calls).toEqual([['Löschen hat nicht geklappt.']])
         expect(vi.getTimerCount()).toBe(0)
     })
 
     it('keeps the deletion note when restoring fails', async () => {
         const deleted = { y: '2026-05-02T00:00:00.000Z' }
-        const { app, notify } = await abortedWrite('abort-add', 'put', [])
-        saveDeletedTours(deleted)
+        const { app, notify } = await abortedWrite('abort-add', 'put', [], deleted)
 
         await act(async () => void (await app.current.add([tour({ id: 'y' })])))
 
         expect(await loadTours()).toEqual([])
-        expect(loadDeletedTours()).toEqual(deleted)
+        expect(await loadDeletedTours()).toEqual(deleted)
         expect(notify.mock.calls).toEqual([[expect.stringContaining('Speichern hat nicht geklappt')]])
         expect(vi.getTimerCount()).toBe(0)
     })
@@ -465,7 +482,7 @@ describe('writes that finish after unmount', () => {
 
         // the write itself is completed, including the note of the deletion
         expect(await loadTours()).toHaveLength(outcome === 'fails' ? 1 : 0)
-        expect(Object.keys(loadDeletedTours())).toEqual(outcome === 'fails' ? [] : ['x'])
+        expect(Object.keys(await loadDeletedTours())).toEqual(outcome === 'fails' ? [] : ['x'])
         expect(notify).not.toHaveBeenCalled()
         expect(vi.getTimerCount()).toBe(0)
         expect(fetch).toHaveBeenCalledTimes(calls)
@@ -526,8 +543,8 @@ describe('account changes during a write', () => {
 
         expect(app.current.tours?.map(t => t.id)).toEqual(['bens'])
         expect(notify.mock.calls).toEqual([[expect.stringContaining('Angemeldet als write-ben')]])
-        expect(Object.keys(loadDeletedTours(':write-anna'))).toEqual(['annas'])
-        expect(loadDeletedTours()).toEqual({})
+        expect(Object.keys(await loadDeletedTours(':write-anna'))).toEqual(['annas'])
+        expect(await loadDeletedTours()).toEqual({})
         signIn('write-anna')
         expect(await loadTours()).toEqual([])
     })
@@ -535,8 +552,8 @@ describe('account changes during a write', () => {
     it('merges with the deletions of the account the sync belongs to', async () => {
         const now = new Date().toISOString()
         const { app, answer } = await twoAccounts('merge-anna', 'merge-ben')
-        saveDeletedTours({ 'annas-gone': now }, ':merge-anna')
-        saveDeletedTours({ 'bens-gone': now }, ':merge-ben')
+        await saveDeletedTours({ 'annas-gone': now }, ':merge-anna')
+        await saveDeletedTours({ 'bens-gone': now }, ':merge-ben')
         // the sync has read the local state already and now merges only after the release
         const release = await holdWrites('merge-anna')
         const rider = { ftp: 300, weight: 60, updatedAt: now }
@@ -547,8 +564,8 @@ describe('account changes during a write', () => {
         release()
         await until(() => expect(app.current.tours?.map(t => t.id)).toEqual(['bens']))
 
-        expect(Object.keys(loadDeletedTours(':merge-anna'))).toEqual(['annas-gone'])
-        expect(Object.keys(loadDeletedTours(':merge-ben'))).toEqual(['bens-gone'])
+        expect(Object.keys(await loadDeletedTours(':merge-anna'))).toEqual(['annas-gone'])
+        expect(Object.keys(await loadDeletedTours(':merge-ben'))).toEqual(['bens-gone'])
         expect((await loadTours()).map(t => t.id)).toEqual(['bens'])
         expect(loadSettings().ftp).toBe(200)
         signIn('merge-anna')
@@ -681,8 +698,8 @@ describe('account changes between two syncs', () => {
         await until(() => expect(app.current.tours?.map(t => t.id)).toEqual(['bens']))
 
         expect((await loadTours(':between-anna')).map(t => t.id)).toEqual(['annas'])
-        expect(loadDeletedTours(':between-anna')).toEqual({})
-        expect(loadDeletedTours()).toEqual({})
+        expect(await loadDeletedTours(':between-anna')).toEqual({})
+        expect(await loadDeletedTours()).toEqual({})
     })
 })
 
@@ -691,7 +708,7 @@ describe('deletion notes of a sync', () => {
         signIn(user)
         await changeTours(() => [tour({ id: 'x' })])
         const now = new Date().toISOString()
-        saveDeletedTours({ old: now })
+        await saveDeletedTours({ old: now })
         const body = JSON.stringify({ version: 1, tours: [], deleted: { x: now }, need: [] })
         vi.stubGlobal(
             'fetch',
@@ -708,23 +725,25 @@ describe('deletion notes of a sync', () => {
         await until(() => expect(app.current.sync.status.mode).toBe('error'))
 
         expect((await loadTours()).map(t => t.id)).toEqual(['x'])
-        expect(loadDeletedTours()).toEqual({ old: now })
+        expect(await loadDeletedTours()).toEqual({ old: now })
     })
 
     it('keep what was noted locally while the sync was committing', async () => {
         const now = await remoteDeletion('concurrent-note')
         const original = IDBObjectStore.prototype.delete
+        let concurrent: Promise<unknown> | undefined
         vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
-            // another tab, after the merge and before the commit
-            saveDeletedTours({ old: now, other: now })
+            // Another tab starts its write before the sync commits.
+            concurrent = saveDeletedTours({ other: now })
             return original.call(this, key)
         })
 
         const app = mount(useApp)
         await until(() => expect(app.current.sync.status.mode).toBe('ok'))
+        await concurrent
 
         expect(await loadTours()).toEqual([])
-        expect(loadDeletedTours()).toEqual({ old: now, other: now, x: now })
+        expect(await loadDeletedTours()).toEqual({ old: now, other: now, x: now })
     })
 })
 
@@ -767,10 +786,10 @@ describe('account context and deletion races', () => {
         const now = new Date().toISOString()
         signIn('race-a')
         await changeTours(() => [tour({ id: 'A1' })])
-        saveDeletedTours({ A2: now }, ':race-a')
+        await saveDeletedTours({ A2: now }, ':race-a')
         signIn('race-b')
         await changeTours(() => [tour({ id: 'B1' })])
-        saveDeletedTours({ B2: now }, ':race-b')
+        await saveDeletedTours({ B2: now }, ':race-b')
         signIn('race-a')
 
         const calls: Array<{
@@ -857,25 +876,25 @@ describe('account context and deletion races', () => {
 
         expect(loadSyncUser()).toBe('stale-ben')
         expect((await loadTours()).map(t => [t.id, t.name])).toEqual([['shared', 'Bens Tour']])
-        expect(loadDeletedTours()).toEqual({})
+        expect(await loadDeletedTours()).toEqual({})
         signIn('stale-anna')
         expect((await loadTours()).map(t => [t.id, t.name])).toEqual([['shared', 'Annas Tour']])
-        expect(loadDeletedTours()).toEqual({})
+        expect(await loadDeletedTours()).toEqual({})
 
         // a callback of the current account still deletes, and only there
         signIn('stale-ben')
         await act(() => app.current.remove(app.current.tours![0]))
         expect(await loadTours()).toEqual([])
-        expect(Object.keys(loadDeletedTours())).toEqual(['shared'])
+        expect(Object.keys(await loadDeletedTours())).toEqual(['shared'])
         expect((await loadTours(':stale-anna')).map(t => t.name)).toEqual(['Annas Tour'])
-        expect(loadDeletedTours(':stale-anna')).toEqual({})
+        expect(await loadDeletedTours(':stale-anna')).toEqual({})
     })
 
     it('keeps a newer deletion note written while restoring or importing tours', async () => {
         const oldDel = '2026-05-01T10:00:00.000Z'
         const newerDel = '2026-05-02T10:00:00.000Z'
         signIn('add-concurrent-delete')
-        saveDeletedTours({ x: oldDel, y: oldDel, other: oldDel })
+        await saveDeletedTours({ x: oldDel, y: oldDel, other: oldDel })
         noSyncServer()
 
         const app = mount(useApp)
@@ -883,22 +902,28 @@ describe('account context and deletion races', () => {
 
         const original = IDBObjectStore.prototype.put
         let injected = false
+        let concurrent: Promise<unknown> | undefined
         vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
             this: IDBObjectStore,
             ...args: unknown[]
         ) {
             if (!injected) {
                 injected = true
-                // another tab deletes `x` again between `addTours` and the transaction commit
-                saveDeletedTours({ x: newerDel, y: oldDel, other: oldDel })
+                // Another tab deletes `x` again as the import is being committed.
+                concurrent = changeTours((tours, deleted) => {
+                    deleted.x = newerDel
+                    return tours.filter(tour => tour.id !== 'x')
+                })
             }
             return Reflect.apply(original, this, args) as IDBRequest<IDBValidKey>
         })
 
         const result = await act(() => app.current.add([tour({ id: 'x' }), tour({ id: 'y' })]))
+        await concurrent
 
         expect(result).toEqual({ added: 2, merged: 0, same: 0 })
-        expect(loadDeletedTours()).toEqual({ x: newerDel, other: oldDel })
+        expect(await loadDeletedTours()).toEqual({ x: newerDel, other: oldDel })
+        expect((await loadTours()).map(tour => tour.id)).toEqual(['y'])
     })
 })
 
@@ -948,7 +973,7 @@ describe('account transitions with pending operations', () => {
         expect(loadSyncUser()).toBe('first')
         act(() => undo.run())
         await until(() => expect(app.current.tours?.[0]?.id).toBe('inherited'))
-        expect(loadDeletedTours()).toEqual({})
+        expect(await loadDeletedTours()).toEqual({})
         expect((await loadTours('')).map(t => t.id)).toEqual(['inherited'])
     })
 
@@ -961,12 +986,15 @@ describe('account transitions with pending operations', () => {
         const write = store.changeTours
         vi.spyOn(store, 'changeTours').mockImplementationOnce(async (fn, key) => {
             const result = await write(fn, key)
-            await write(() => [tour({ id: 'x', name: 'restored' })], key)
+            await write((_, deleted) => {
+                delete deleted.x
+                return [tour({ id: 'x', name: 'restored' })]
+            }, key)
             return result
         })
         await act(() => app.current.remove(app.current.tours![0]))
         expect((await loadTours())[0].name).toBe('restored')
-        expect(loadDeletedTours()).toEqual({})
+        expect(await loadDeletedTours()).toEqual({})
         expect(app.current.tours?.[0]?.name).toBe('restored')
         expect(app.current.toasts.some(t => t.action)).toBe(false)
     })
@@ -985,11 +1013,11 @@ it('finishes an anonymous write in the first account without losing undo', async
     })
     await act(() => app.current.remove(app.current.tours![0]))
     expect(app.current.tours).toEqual([])
-    expect(Object.keys(loadDeletedTours())).toEqual(['in-flight'])
+    expect(Object.keys(await loadDeletedTours())).toEqual(['in-flight'])
     const undo = app.current.toasts.find(t => t.action)!.action!
     act(() => undo.run())
     await until(() => expect(app.current.tours?.[0]?.id).toBe('in-flight'))
-    expect(loadDeletedTours()).toEqual({})
+    expect(await loadDeletedTours()).toEqual({})
 })
 
 it('preserves a concurrent newer marker after the delete transaction', async () => {
@@ -1002,10 +1030,10 @@ it('preserves a concurrent newer marker after the delete transaction', async () 
     const newer = { x: '2030-01-01T00:00:00.000Z' }
     vi.spyOn(store, 'changeTours').mockImplementationOnce(async (fn, key) => {
         const result = await write(fn, key)
-        saveDeletedTours(newer, key)
+        await saveDeletedTours(newer, key)
         return result
     })
     await act(() => app.current.remove(app.current.tours![0]))
-    expect(loadDeletedTours()).toEqual(newer)
+    expect(await loadDeletedTours()).toEqual(newer)
     expect(app.current.toasts.some(t => t.action)).toBe(false)
 })

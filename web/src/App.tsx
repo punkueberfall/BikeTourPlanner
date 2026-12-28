@@ -174,8 +174,8 @@ export default function App() {
                 notify={notify}
             />
         )
-    else if (hash === '#/strecke' && plan.route)
-        page = (
+    else if (hash === '#/strecke')
+        page = plan.route ? (
             <RouteDetail
                 key={plan.epoch}
                 name={plan.name || `${rideType(plan.typeId).name} ${km(plan.route.distance)}`}
@@ -191,6 +191,16 @@ export default function App() {
                 onPlaceNames={planner.setPlaceNames}
                 notify={notify}
             />
+        ) : (
+            <main className="page wrap" aria-live="polite">
+                <h1>Streckenprofil</h1>
+                <p>
+                    {plan.routing ? 'Strecke wird berechnet …' : plan.error || 'Im Planer ist keine Strecke geöffnet.'}
+                </p>
+                <a className="button primary" href="#/">
+                    Zum Planer
+                </a>
+            </main>
         )
     else if (!planning && tours)
         page = (

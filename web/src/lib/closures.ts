@@ -313,19 +313,22 @@ async function fetchSummitSnowWarning(
     point: Point2,
     elevationM?: number,
     signal?: AbortSignal,
-): Promise<{ warning: RouteWarning | null; snowOrFrost: boolean } | null> {
+): Promise<{ warning: RouteWarning | null; snowOrFrost: boolean; complete: boolean } | null> {
     try {
         const url = `https://api.open-meteo.com/v1/forecast?latitude=${point[1].toFixed(4)}&longitude=${point[0].toFixed(4)}&current=temperature_2m,snow_depth`
         const res = await fetch(url, { signal: withTimeout(6000, signal) })
         if (!res.ok) return null
         const json = (await res.json()) as { current?: { temperature_2m?: number; snow_depth?: number } }
-        const temp = json.current?.temperature_2m
-        const snowM = json.current?.snow_depth ?? 0
-        const snowCm = Math.round(snowM * 100)
+        const temp = Number.isFinite(json.current?.temperature_2m) ? json.current?.temperature_2m : undefined
+        const snowM = json.current?.snow_depth
+        const hasDepth = typeof snowM === 'number' && Number.isFinite(snowM) && snowM >= 0
+        const complete = hasDepth && temp !== undefined
+        const snowCm = hasDepth ? Math.round(snowM * 100) : NaN
         const atElev = elevationM ? ` (${Math.round(elevationM)} m)` : ''
         if (snowCm >= 5) {
             return {
                 snowOrFrost: true,
+                complete,
                 warning: {
                     id: `snow-${point[0].toFixed(3)},${point[1].toFixed(3)}`,
                     source: 'weather',
@@ -342,6 +345,7 @@ async function fetchSummitSnowWarning(
         if (snowCm > 0 || (typeof temp === 'number' && temp <= 0.5)) {
             return {
                 snowOrFrost: true,
+                complete,
                 warning: {
                     id: `frost-${point[0].toFixed(3)},${point[1].toFixed(3)}`,
                     source: 'weather',
@@ -355,7 +359,7 @@ async function fetchSummitSnowWarning(
                 },
             }
         }
-        return { warning: null, snowOrFrost: false }
+        return { warning: null, snowOrFrost: false, complete }
     } catch {
         return null
     }
@@ -364,13 +368,6 @@ async function fetchSummitSnowWarning(
 const reportCache = new Map<string, { at: number; report: ClosureReport }>()
 const CLIENT_CACHE_MS = 10 * 60 * 1000
 const MAX_REPORT_CACHE = 80
-
-function routeKey(points: Point2[]): string {
-    const a = points[0]
-    const m = points[Math.floor(points.length / 2)]
-    const b = points[points.length - 1]
-    return `${a[0].toFixed(3)},${a[1].toFixed(3)}:${m[0].toFixed(3)},${m[1].toFixed(3)}:${b[0].toFixed(3)},${b[1].toFixed(3)}:${points.length}`
-}
 
 /**
  * Checks a planned route (or a single searched pass point) across:
@@ -386,15 +383,17 @@ export async function checkRouteClosures(
 ): Promise<ClosureReport> {
     const points = profile.position
     if (!points.length) return NO_REPORT
-    const key = routeKey(points)
-    const hit = reportCache.get(key)
-    if (hit && Date.now() - hit.at < CLIENT_CACHE_MS) return hit.report
-
     let peakIdx = 0
     for (let i = 1; i < profile.elevation.length; i++)
         if (profile.elevation[i] > profile.elevation[peakIdx]) peakIdx = i
     const peakPoint = points[peakIdx]
     const peakElev = profile.elevation[peakIdx]
+
+    // Geometry determines proximity and warning positions. The summit and local day
+    // also affect the weather query, its label and seasonal restrictions.
+    const key = JSON.stringify([points, peakIdx, peakElev, now.getMonth(), now.getDate()])
+    const hit = reportCache.get(key)
+    if (hit && Date.now() - hit.at < CLIENT_CACHE_MS) return hit.report
 
     const [tt, snow] = await Promise.all([
         fetchTomTomWarnings(points, token, signal),
@@ -410,7 +409,11 @@ export async function checkRouteClosures(
     const warnings = [...roadWarnings, ...snowWarning].sort((a, b) =>
         a.severity === b.severity ? (a.at ?? 0) - (b.at ?? 0) : a.severity === 'danger' ? -1 : 1,
     )
-    const unchecked = [!tt && 'Live-Sperren', !osm && 'Wintersperren und Baustellen', !snow && 'Schnee und Frost']
+    const unchecked = [
+        !tt && 'Live-Sperren',
+        !osm && 'Wintersperren und Baustellen',
+        !snow?.complete && 'Schnee und Frost',
+    ]
     const report: ClosureReport = {
         warnings,
         // a failed check is no reason to recommend a key

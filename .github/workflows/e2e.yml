@@ -45,6 +45,9 @@ jobs:
       - name: Ensure lookups.dat alongside ride.brf
         run: cp routing/vendor/brouter-1.7.11/profiles2/lookups.dat routing/profiles/lookups.dat
 
+      - name: Check bicycle and pedestrian access using BRouter expressions
+        run: java -cp routing/vendor/brouter-1.7.11/brouter-1.7.11-all.jar routing/test/Access.java routing/profiles/lookups.dat routing/profiles/ride.brf
+
       - name: Start local BRouter server
         run: |
           nohup java -Xmx1g -DusePOSTRequests=true -DmaxRunningTime=15 -DmemoryClass=64 \

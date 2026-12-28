@@ -45,8 +45,9 @@ const TARGETS = [
 
 export function ExportButtons({ name, route, notify }: { name: string; route: Route; notify: Notify }) {
     const title = fileName(name)
-    const download = () => saveFile(`${title}.gpx`, toGpx(name, route.coords), 'application/gpx+xml')
-    const file = () => new File([toGpx(name, route.coords)], `${title}.gpx`, { type: 'application/gpx+xml' })
+    const download = () => saveFile(`${title}.gpx`, toGpx(name, route.coords, route.walking), 'application/gpx+xml')
+    const file = () =>
+        new File([toGpx(name, route.coords, route.walking)], `${title}.gpx`, { type: 'application/gpx+xml' })
     const canShare = useMemo(
         () => !!navigator.canShare?.({ files: [new File([''], 'x.gpx', { type: 'application/gpx+xml' })] }),
         [],

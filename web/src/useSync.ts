@@ -6,17 +6,17 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import {
     accountKey,
     changeTours,
-    loadDeletedTours,
     loadRiderUpdatedAt,
     loadSettings,
     loadSyncToken,
     loadSyncUser,
+    loadTourSnapshot,
     loadTours,
-    saveMergedDeletions,
     saveRiderUpdatedAt,
     saveSettings,
     saveSyncToken,
     saveSyncUser,
+    TourDatabaseBlockedError,
     type Settings,
     type Tour,
 } from './lib/store'
@@ -126,7 +126,7 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
                 setStatus(s => (s.mode === 'unavailable' ? s : { ...s, mode: 'syncing' }))
                 const owner = loadSyncUser()
                 const account = accountKey(owner)
-                const localTours = await loadTours(account)
+                const local = await loadTourSnapshot(account)
                 if (signal.aborted) return
                 if (accountChanged()) {
                     await showCurrentAccount()
@@ -136,8 +136,7 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
                 const ownRider = storedRider(owner)
                 const payload: SyncPayload = {
                     version: 1,
-                    tours: localTours,
-                    deleted: loadDeletedTours(account),
+                    ...local,
                     ...(ownRider && { rider: ownRider }),
                 }
                 if (accountChanged()) {
@@ -188,16 +187,14 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
                 // Re-merge against latest local IDB in case user edited mid-flight, bound to this sync's account
                 const user = owner || res.user || ''
                 const commitAccount = owner ? account : accountKey(user)
-                let commitDeletions = () => {}
-                const next = await changeTours(stored => {
+                const conflicts = new Set<string>()
+                const next = await changeTours((stored, deleted) => {
                     if (signal.aborted) return stored
-                    const before = loadDeletedTours(commitAccount)
-                    const merged = mergeSync({ version: 1, tours: stored, deleted: before }, res.payload)
-                    commitDeletions = () => saveMergedDeletions(before, merged.deleted, commitAccount)
+                    const merged = mergeSync({ version: 1, tours: stored, deleted }, res.payload, Date.now(), conflicts)
+                    for (const id of Object.keys(deleted)) if (!Object.hasOwn(merged.deleted, id)) delete deleted[id]
+                    Object.assign(deleted, merged.deleted)
                     return merged.tours
                 }, commitAccount)
-                // only now that the tours are committed, and even after unmounting, as they belong together
-                commitDeletions()
                 if (signal.aborted) return
                 if (loadSyncUser() !== user || accountKey() !== commitAccount) {
                     await showCurrentAccount()
@@ -213,10 +210,21 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
                     saveSettings(next)
                     saveRiderUpdatedAt(rider.updatedAt, user)
                 }
-                setStatus({ mode: 'ok', message: '', lastSync: timeNow(), user: res.user })
-            } catch {
+                const message = [
+                    res.message,
+                    conflicts.size
+                        ? 'Zusammenführung zu groß für Tour ' + Array.from(conflicts).slice(0, 3).join(', ')
+                        : '',
+                ]
+                    .filter(Boolean)
+                    .join(' ')
+                setStatus({ mode: 'ok', message, lastSync: timeNow(), user: res.user })
+            } catch (error) {
                 if (signal.aborted) return
-                const message = 'Der Speicher des Browsers ist voll oder gesperrt.'
+                const message =
+                    error instanceof TourDatabaseBlockedError
+                        ? error.message
+                        : 'Der Speicher des Browsers ist voll oder gesperrt.'
                 setStatus(s => ({ ...s, mode: 'error', message }))
             } finally {
                 if (!signal.aborted) {

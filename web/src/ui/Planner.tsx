@@ -14,7 +14,7 @@ import {
     Undo2,
 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { duration, hm, km, percent } from '../lib/format'
+import { duration, hm, km, percent, walkingLabel } from '../lib/format'
 import { findApproaches, type ClimbApproach } from '../lib/approaches'
 import { checkPassPoint, checkRouteClosures, NO_REPORT } from '../lib/closures'
 import type { PlaceResult } from '../lib/places'
@@ -77,7 +77,9 @@ export default function Planner({ planner, settings, onSettings, dark, isSaved, 
     const [focus, setFocus] = useState<{ point: Point2; name: string; isPass?: boolean; seq: number } | null>(null)
     const [approaches, setApproaches] = useState<ClimbApproach[]>([])
     const [approachesLoading, setApproachesLoading] = useState(false)
-    const [{ warnings, unchecked }, setReport] = useState(NO_REPORT)
+    const subject = analysis?.profile ?? (focus?.isPass ? focus.point : null)
+    const [checked, setChecked] = useState<{ subject: typeof subject; report: typeof NO_REPORT } | null>(null)
+    const { warnings, unchecked } = settings.lookups && checked?.subject === subject ? checked.report : NO_REPORT
     const [slowRouting, setSlowRouting] = useState(false)
     const centre = useRef<Point2>(loadViewport()?.center ?? [15.4395, 47.0707])
     const search = useRef<AbortController>(undefined)
@@ -89,13 +91,12 @@ export default function Planner({ planner, settings, onSettings, dark, isSaved, 
     useEffect(() => {
         const controller = new AbortController()
         if (!settings.lookups) {
-            setReport(NO_REPORT)
             return
         }
         if (analysis) {
             const t = window.setTimeout(() => {
                 checkRouteClosures(analysis.profile, loadSyncToken(), controller.signal).then(r => {
-                    if (!controller.signal.aborted) setReport(r)
+                    if (!controller.signal.aborted) setChecked({ subject, report: r })
                 })
             }, 400)
             return () => {
@@ -105,13 +106,12 @@ export default function Planner({ planner, settings, onSettings, dark, isSaved, 
         }
         if (focus?.isPass) {
             checkPassPoint(focus.point, loadSyncToken(), controller.signal).then(r => {
-                if (!controller.signal.aborted) setReport(r)
+                if (!controller.signal.aborted) setChecked({ subject, report: r })
             })
             return () => controller.abort()
         }
-        setReport(NO_REPORT)
         return () => controller.abort()
-    }, [analysis, focus, settings.lookups])
+    }, [analysis, focus, settings.lookups, subject])
     useEffect(
         () => () => {
             search.current?.abort()
@@ -291,7 +291,7 @@ export default function Planner({ planner, settings, onSettings, dark, isSaved, 
         return (
             suggestions?.map(s => {
                 const prof = buildProfile(s.route.coords, s.route.distance)
-                const seconds = rideTimes(prof, settings, type.effort, type.crr, activeWind).at(-1)!
+                const seconds = rideTimes(prof, settings, type.effort, type.crr, activeWind, s.route.walking).at(-1)!
                 const windNote = activeWind
                     ? found?.search.shape === 'oneway'
                         ? formatHalfWind(
@@ -611,7 +611,7 @@ export default function Planner({ planner, settings, onSettings, dark, isSaved, 
                         <dl className="figures">
                             <div>
                                 <dd>{km(state.route.distance)}</dd>
-                                <dt>Länge</dt>
+                                <dt>{state.route.walking?.length ? walkingLabel(state.route.walking) : 'Länge'}</dt>
                             </div>
                             <div>
                                 <dd>{hm(state.route.ascend)}</dd>
@@ -619,7 +619,7 @@ export default function Planner({ planner, settings, onSettings, dark, isSaved, 
                             </div>
                             <div>
                                 <dd>{duration(analysis.times[analysis.times.length - 1])}</dd>
-                                <dt>Fahrzeit</dt>
+                                <dt>{state.route.walking?.length ? 'inkl. Schieben' : 'Fahrzeit'}</dt>
                             </div>
                             {state.route.facts && (
                                 <div className="extra">

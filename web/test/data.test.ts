@@ -6,11 +6,10 @@ import { byMonth, byType, ridesOf, runningTotal, surfaceMix, totals, yearsOf } f
 import {
     changeTours,
     editTour,
-    loadDeletedTours,
+    loadTourSnapshot,
     loadTours,
     loadViewport,
     parseBackup,
-    saveDeletedTours,
     saveSyncUser,
     saveViewport,
     toBackup,
@@ -22,7 +21,7 @@ import { line, route, tour } from './helpers'
 describe('GPX', () => {
     it('round-trips a route with awkward characters in the name', () => {
         const coords = line([400, 420, 440])
-        const back = fromGpx(toGpx('Graz & <Gleisdorf> "Ost"', coords), 'x')
+        const [back] = fromGpx(toGpx('Graz & <Gleisdorf> "Ost"', coords), 'x')
         expect(back.name).toBe('Graz & <Gleisdorf> "Ost"')
         expect(back.route.coords).toEqual(coords)
         expect(back.date).toBeNull()
@@ -30,14 +29,14 @@ describe('GPX', () => {
     })
     it('reads the date of a recorded ride and fills missing elevations', () => {
         const xml = `<gpx><trk><trkseg><trkpt lat="47" lon="15"><ele>400</ele><time>2026-07-04T10:00:00Z</time></trkpt><trkpt lat="47.1" lon="15"/></trkseg></trk></gpx>`
-        const t = fromGpx(xml, 'Datei')
+        const [t] = fromGpx(xml, 'Datei')
         expect(t).toMatchObject({ name: 'Datei', date: '2026-07-04' })
         expect(t.route.coords[1][2]).toBe(400)
     })
     it('rejects broken files', () => {
         const points = ['', '', '<ele>400</ele>', '', '<ele>420</ele>']
         const gaps = points.map((e, i) => `<trkpt lat="47.${i}" lon="15">${e}</trkpt>`).join('')
-        const { route } = fromGpx(`<gpx><trk><trkseg>${gaps}</trkseg></trk></gpx>`, 'x')
+        const [{ route }] = fromGpx(`<gpx><trk><trkseg>${gaps}</trkseg></trk></gpx>`, 'x')
         expect(route.coords.map(c => c[2])).toEqual([400, 400, 400, 400, 420])
         expect(route.ascend).toBe(20)
         expect(() => fromGpx('<gpx>', 'x')).toThrow(/GPX/)
@@ -50,7 +49,7 @@ describe('GPX', () => {
             47 + i * 4.4966e-5,
             500 + 100 * Math.sin(i / 100),
         ])
-        const back = fromGpx(toGpx('x', coords), 'x').route
+        const [{ route: back }] = fromGpx(toGpx('x', coords), 'x')
         expect(back.coords.length).toBeLessThan(1000)
         expect([back.coords[0][1], back.coords.at(-1)![1]]).toEqual([coords[0][1], coords.at(-1)![1]])
         const full = coords.slice(1).reduce((sum, c, i) => sum + metres(coords[i], c), 0)
@@ -68,7 +67,7 @@ describe('GPX', () => {
             <trkpt lat="47.0" lon="15.0"><ele>400</ele></trkpt>
             <trkpt lat="47.1" lon="15.0"><ele></ele></trkpt>
         </trkseg></trk></gpx>`
-        const t = fromGpx(xml, 'Datei')
+        const [t] = fromGpx(xml, 'Datei')
         expect(t.route.coords).toEqual([
             [15, 47, 400],
             [15, 47.1, 400],
@@ -77,7 +76,7 @@ describe('GPX', () => {
     })
     it('counts only recorded tracks in year totals, using the first valid point time', () => {
         const metadata = '<metadata><time>2025-08-09T12:00:00</time></metadata>'
-        const plan = fromGpx(
+        const [plan] = fromGpx(
             `<gpx>${metadata}<rte>
                 <rtept lat="47" lon="15"><time>2025-08-10T12:00:00</time></rtept>
                 <rtept lat="48" lon="15"/>
@@ -85,7 +84,7 @@ describe('GPX', () => {
             'Plan',
         )
         expect(plan.date).toBeNull()
-        const ride = fromGpx(
+        const [ride] = fromGpx(
             `<gpx>${metadata}<trk><trkseg>
                 <trkpt lat="" lon=""><time>2024-07-01T12:00:00</time></trkpt>
                 <trkpt lat="47" lon="15"><time>invalid</time></trkpt>
@@ -101,7 +100,7 @@ describe('GPX', () => {
         expect(runningTotal(rides, 2026, 'distance', '2026-12-31').at(-1)).toBe(ride.route.distance)
     })
     it('does not use extension timestamps as recording times', () => {
-        const track = fromGpx(
+        const [track] = fromGpx(
             `<gpx><trk><trkseg>
                 <trkpt lat="47" lon="15"><extensions><time>2025-08-09T12:00:00</time></extensions></trkpt>
                 <trkpt lat="48" lon="15"/>
@@ -139,14 +138,17 @@ describe('store', () => {
     it('keeps the tours of two accounts apart, the first one keeps what was there before', async () => {
         await changeTours(() => [tour({ id: 'anna' })])
         saveSyncUser('anna@example.com')
-        saveDeletedTours({ x: '2026-12-01T10:00:00.000Z' })
+        await changeTours((tours, deleted) => {
+            deleted.x = '2026-12-01T10:00:00.000Z'
+            return tours
+        })
         expect((await loadTours()).map(t => t.id)).toEqual(['anna'])
         saveSyncUser('ben@example.com')
-        expect([await loadTours(), loadDeletedTours()]).toEqual([[], {}])
+        expect(await loadTourSnapshot()).toEqual({ tours: [], deleted: {} })
         await changeTours(() => [tour({ id: 'ben' })])
         saveSyncUser('anna@example.com')
         expect((await loadTours()).map(t => t.id)).toEqual(['anna'])
-        expect(Object.keys(loadDeletedTours())).toEqual(['x'])
+        expect(Object.keys((await loadTourSnapshot()).deleted)).toEqual(['x'])
         localStorage.clear()
     })
     it('adds a backup without losing newer data', () => {

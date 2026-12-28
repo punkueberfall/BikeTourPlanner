@@ -154,7 +154,9 @@ describe('pass & road closure checks', () => {
         const cancelled = AbortSignal.abort()
         vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
             init.signal!.throwIfAborted()
-            return new Response('{"enabled":true,"current":{}}', { headers: { 'Content-Type': 'application/json' } })
+            return new Response('{"enabled":true,"current":{"temperature_2m":8,"snow_depth":0}}', {
+                headers: { 'Content-Type': 'application/json' },
+            })
         })
         expect((await checkRouteClosures(profile, '', cancelled)).unchecked).toHaveLength(3)
         expect((await checkRouteClosures(profile)).unchecked).toEqual([])
@@ -299,4 +301,43 @@ describe('pass & road closure checks', () => {
             rmSync(dir, { recursive: true, force: true })
         }
     })
+})
+
+it('separates similar 600-sample routes and changed summits, and reports incomplete measurements', async () => {
+    const position = Array.from({ length: 600 }, (_, i): [number, number] => [15 + i / 10000, 47])
+    const elevation: number[] = position.map((_, i) => (i === 125 ? 1200 : 500))
+    const profile = { step: 8, position, elevation }
+    let weather: { temperature_2m: number | null; snow_depth: number | null } = { temperature_2m: 8, snow_depth: 0 }
+    const peaks: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => {
+        if (url.includes('open-meteo')) {
+            peaks.push(new URL(url).searchParams.get('latitude')!)
+            return Response.json({ current: weather })
+        }
+        return Response.json({ enabled: true, incidents: [], elements: [] })
+    })
+    expect((await checkRouteClosures(profile)).warnings).toEqual([])
+    await checkRouteClosures(structuredClone(profile))
+    expect(peaks).toHaveLength(1)
+    const other = structuredClone(profile)
+    other.position[125][1] = 47.01
+    weather = { temperature_2m: -3, snow_depth: 0.25 }
+    expect((await checkRouteClosures(other)).warnings[0]).toMatchObject({
+        at: 125,
+        title: expect.stringContaining('25 cm'),
+    })
+    expect(peaks).toEqual(['47.0000', '47.0100'])
+    other.position[40][1] = 47.001
+    await checkRouteClosures(other)
+    expect(peaks).toHaveLength(3)
+    other.elevation[90] = 1300
+    weather = { temperature_2m: 7, snow_depth: null }
+    expect((await checkRouteClosures(other)).unchecked).toContain('Schnee und Frost')
+    weather = { temperature_2m: null, snow_depth: 0.25 }
+    expect(await checkRouteClosures(other)).toMatchObject({
+        unchecked: ['Schnee und Frost'],
+        warnings: [{ at: 90, severity: 'danger' }],
+    })
+    weather = { temperature_2m: null, snow_depth: null }
+    expect((await checkRouteClosures(other)).unchecked).toContain('Schnee und Frost')
 })
