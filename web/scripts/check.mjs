@@ -331,12 +331,24 @@ try {
     await ready()
     const drawn = await page.evaluate(() => JSON.parse(localStorage['guest:draft']).strokes.length)
     assert.equal(drawn, 1)
-    await touch('touchStart', [[120, 180], [240, 240]])
-    for (let i = 1; i < 10; i++) await touch('touchMove', [[120 - i * 4, 180], [240 + i * 4, 240]])
+    const compass = () => page.$eval('.maplibregl-ctrl-compass .maplibregl-ctrl-icon', el => el.style.transform)
+    const viewport = () => page.evaluate(() => JSON.parse(localStorage['guest:viewport']))
+    const flat = await compass()
+    // Start below the floating drawing toolbar, with both touches on the canvas.
+    const beforePan = await viewport()
+    await touch('touchStart', [[110, 255], [250, 255]])
+    for (let i = 1; i <= 10; i++) await touch('touchMove', [[110, 255 + i * 6], [250, 255 + i * 6]])
     await touch('touchEnd', [])
-    await wait(300)
+    await page.waitForFunction(lat => JSON.parse(localStorage['guest:viewport']).center[1] > lat, { timeout: 5000 }, beforePan.center[1])
+    assert.equal(await compass(), flat, 'vertical two-finger pan must not tilt the map')
+    const beforeZoom = await viewport()
+    await touch('touchStart', [[120, 235], [240, 295]])
+    for (let i = 1; i < 10; i++) await touch('touchMove', [[120 - i * 4, 235], [240 + i * 4, 295]])
+    await touch('touchEnd', [])
+    await page.waitForFunction(z => JSON.parse(localStorage['guest:viewport']).zoom > z, { timeout: 5000 }, beforeZoom.zoom)
+    assert.equal(await compass(), flat, 'pinching at an angle must not rotate the map')
     assert.equal(await page.evaluate(() => JSON.parse(localStorage['guest:draft']).strokes.length), 1)
-    ok('one finger draws, two fingers do not')
+    ok('one finger draws, two fingers pan and zoom without drawing, tilting or rotating')
     // what sits on top at the middle of an element, so covered buttons fail
     const reachable = selector =>
         page.$eval(selector, el => {
