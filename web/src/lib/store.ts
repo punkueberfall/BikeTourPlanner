@@ -106,6 +106,35 @@ export async function changeTours(change: (stored: Tour[]) => Tour[]): Promise<T
     })
 }
 
+/** Same totals and every point within about a metre: equal endpoints and totals do not tell two paths apart. */
+export function sameRoute(a: Route, b: Route): boolean {
+    if (a === b) return true
+    return (
+        Math.round(a.distance) === Math.round(b.distance) &&
+        Math.round(a.ascend) === Math.round(b.ascend) &&
+        a.coords.length === b.coords.length &&
+        a.coords.every(
+            (p, i) =>
+                Math.abs(p[0] - b.coords[i][0]) < 1e-5 &&
+                Math.abs(p[1] - b.coords[i][1]) < 1e-5 &&
+                Math.abs(p[2] - b.coords[i][2]) < 1, // elevation in metres
+        )
+    )
+}
+
+/**
+ * Puts a saved plan into the list. It replaces the tour `tourId`, unless that one was ridden and the route differs:
+ * a ridden tour is history, so the plan is then added as a new tour and the statistics stay true.
+ */
+export function savePlanned(all: Tour[], tourId: string | null | undefined, plan: Tour) {
+    const existing = all.find(t => t.id === tourId)
+    const forked = !!existing?.rides.length && !sameRoute(existing.route, plan.route)
+    if (!existing || forked) return { tours: [...all, plan], tour: plan, forked }
+    const { id, createdAt, rides, rideChanges } = existing
+    const tour: Tour = { ...plan, id, createdAt, rides, ...(rideChanges && { rideChanges }) }
+    return { tours: all.map(t => (t === existing ? tour : t)), tour, forked }
+}
+
 /** Stamps an edited tour and the days whose rides changed. */
 export function editTour(before: Tour, after: Tour, now = new Date().toISOString()): Tour {
     const count = (t: Tour, day: string) => t.rides.filter(d => d === day).length
