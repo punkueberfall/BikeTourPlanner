@@ -340,4 +340,122 @@ describe('UI component flows', () => {
         act(() => downBtns[0].click())
         expect(onReorder).toHaveBeenCalledWith(0, 1)
     })
+
+    it('keeps keyboard focus on the moved waypoint across re-renders', () => {
+        const a: [number, number][] = [[15.4, 47.1]]
+        const b: [number, number][] = [[15.5, 47.2]]
+        const c: [number, number][] = [[15.6, 47.3]]
+        const names = new Map([
+            [a, 'A'],
+            [b, 'B'],
+            [c, 'C'],
+        ])
+        let strokes = [a, b, c]
+        const render = () =>
+            root.render(
+                <PointList
+                    strokes={strokes}
+                    stops={strokes.map((s, i) => ({ point: s[0], name: names.get(s)!, at: i * 1000 }))}
+                    onRemove={vi.fn()}
+                    onReorder={(from, to) => {
+                        const next = [...strokes]
+                        const [item] = next.splice(from, 1)
+                        next.splice(to, 0, item)
+                        strokes = next
+                        render()
+                    }}
+                />,
+            )
+
+        const order = () => [...host.querySelectorAll('.points > li b')].map(el => el.textContent)
+        const handles = () => host.querySelectorAll<HTMLButtonElement>('.point-handle')
+        const press = (key: 'ArrowUp' | 'ArrowDown') => {
+            const active = document.activeElement as HTMLButtonElement
+            act(() => {
+                active.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+            })
+        }
+
+        act(render)
+        act(() => handles()[0].focus())
+        expect(document.activeElement).toBe(handles()[0])
+
+        press('ArrowDown')
+        expect(order()).toEqual(['B', 'A', 'C'])
+        expect(document.activeElement).toBe(handles()[1])
+        expect(document.activeElement?.getAttribute('aria-label')).toContain('Punkt 2 (A)')
+
+        press('ArrowDown')
+        expect(order()).toEqual(['B', 'C', 'A'])
+        expect(document.activeElement).toBe(handles()[2])
+        expect(document.activeElement?.getAttribute('aria-label')).toContain('Ziel (A)')
+
+        press('ArrowUp')
+        expect(order()).toEqual(['B', 'A', 'C'])
+        expect(document.activeElement).toBe(handles()[1])
+        expect(document.activeElement?.getAttribute('aria-label')).toContain('Punkt 2 (A)')
+
+        press('ArrowUp')
+        expect(order()).toEqual(['A', 'B', 'C'])
+        expect(document.activeElement).toBe(handles()[0])
+        expect(document.activeElement?.getAttribute('aria-label')).toContain('Start (A)')
+    })
+
+    it('keeps keyboard focus on the moved waypoint when stroke references are recreated', () => {
+        const nameByCoord = new Map([
+            ['15.4,47.1', 'A'],
+            ['15.5,47.2', 'B'],
+            ['15.6,47.3', 'C'],
+        ])
+        let strokes: [number, number][][] = [[[15.4, 47.1]], [[15.5, 47.2]], [[15.6, 47.3]]]
+        const stopName = (s: [number, number][]) => nameByCoord.get(`${s[0][0]},${s[0][1]}`)!
+        const render = () =>
+            root.render(
+                <PointList
+                    strokes={strokes}
+                    stops={strokes.map((s, i) => ({ point: s[0], name: stopName(s), at: i * 1000 }))}
+                    onRemove={vi.fn()}
+                    onReorder={(from, to) => {
+                        const next = [...strokes]
+                        const [item] = next.splice(from, 1)
+                        next.splice(to, 0, item)
+                        strokes = next.map(s => s.map(([lng, lat]): [number, number] => [lng, lat]))
+                        render()
+                    }}
+                />,
+            )
+
+        const order = () => [...host.querySelectorAll('.points > li b')].map(el => el.textContent)
+        const handles = () => host.querySelectorAll<HTMLButtonElement>('.point-handle')
+        const press = (key: 'ArrowUp' | 'ArrowDown') => {
+            const active = document.activeElement as HTMLButtonElement
+            act(() => {
+                active.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+            })
+        }
+
+        act(render)
+        act(() => handles()[0].focus())
+        expect(document.activeElement).toBe(handles()[0])
+
+        press('ArrowDown')
+        expect(order()).toEqual(['B', 'A', 'C'])
+        expect(document.activeElement).toBe(handles()[1])
+        expect(document.activeElement?.getAttribute('aria-label')).toContain('Punkt 2 (A)')
+
+        press('ArrowDown')
+        expect(order()).toEqual(['B', 'C', 'A'])
+        expect(document.activeElement).toBe(handles()[2])
+        expect(document.activeElement?.getAttribute('aria-label')).toContain('Ziel (A)')
+
+        press('ArrowUp')
+        expect(order()).toEqual(['B', 'A', 'C'])
+        expect(document.activeElement).toBe(handles()[1])
+        expect(document.activeElement?.getAttribute('aria-label')).toContain('Punkt 2 (A)')
+
+        press('ArrowUp')
+        expect(order()).toEqual(['A', 'B', 'C'])
+        expect(document.activeElement).toBe(handles()[0])
+        expect(document.activeElement?.getAttribute('aria-label')).toContain('Start (A)')
+    })
 })

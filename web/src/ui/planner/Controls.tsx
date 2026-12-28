@@ -89,7 +89,30 @@ export function PointList({
 }) {
     const [dragFrom, setDragFrom] = useState<number | null>(null)
     const [dragOver, setDragOver] = useState<number | null>(null)
+    const strokeKeys = useRef(new WeakMap<Stroke, number>())
+    const nextKey = useRef(0)
+    const handleRefs = useRef<(HTMLButtonElement | null)[]>([])
+    const pendingFocus = useRef<{ stroke: Stroke; to: number } | null>(null)
+
+    useEffect(() => {
+        handleRefs.current.length = strokes.length
+        const pending = pendingFocus.current
+        if (!pending) return
+        pendingFocus.current = null
+        const nextIndex = strokes.indexOf(pending.stroke)
+        const target = nextIndex >= 0 ? nextIndex : pending.to
+        handleRefs.current[target]?.focus()
+    }, [strokes])
+
     if (!strokes.length) return null
+    const keyFor = (stroke: Stroke) => {
+        let key = strokeKeys.current.get(stroke)
+        if (key === undefined) {
+            key = nextKey.current++
+            strokeKeys.current.set(stroke, key)
+        }
+        return key
+    }
     const last = strokes.length - 1
     const canReorder = !!onReorder && strokes.length > 1
     return (
@@ -105,7 +128,7 @@ export function PointList({
                 const length = stroke.reduce((sum, q, k) => sum + (k ? metres(stroke[k - 1], q) : 0), 0)
                 return (
                     <li
-                        key={i}
+                        key={keyFor(stroke)}
                         draggable={canReorder}
                         className={`${dragFrom === i ? 'dragging' : ''} ${dragOver === i && dragFrom !== i ? 'drop-target' : ''}`}
                         onDragStart={e => {
@@ -135,6 +158,9 @@ export function PointList({
                     >
                         {canReorder && (
                             <button
+                                ref={el => {
+                                    handleRefs.current[i] = el
+                                }}
                                 type="button"
                                 className="point-handle"
                                 aria-label={`${role} (${name}) verschieben — Pfeiltasten hoch/runter oder ziehen`}
@@ -142,9 +168,11 @@ export function PointList({
                                 onKeyDown={e => {
                                     if (e.key === 'ArrowUp' && i > 0) {
                                         e.preventDefault()
+                                        pendingFocus.current = { stroke, to: i - 1 }
                                         onReorder(i, i - 1)
                                     } else if (e.key === 'ArrowDown' && i < last) {
                                         e.preventDefault()
+                                        pendingFocus.current = { stroke, to: i + 1 }
                                         onReorder(i, i + 1)
                                     }
                                 }}
