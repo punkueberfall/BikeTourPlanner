@@ -2,7 +2,7 @@ import { ChevronDown, ChevronUp, GripVertical, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { km, percent } from '../../lib/format'
 import { searchPlaces, type PlaceResult } from '../../lib/places'
-import type { RouteFacts, WaysId } from '../../lib/rideTypes'
+import { waysDeviation, type RouteFacts, type WaysId } from '../../lib/rideTypes'
 import { metres, type Point2, type Stop } from '../../lib/routing'
 import type { Stroke } from '../../lib/sketch'
 import type { Range } from '../../lib/suggest'
@@ -230,15 +230,11 @@ export function PointList({
     )
 }
 
-/** "Only" is not possible everywhere; says so instead of pretending. */
-export function WaysNote({ facts: { cycleway, main, busy }, ways }: { facts: RouteFacts; ways: WaysId }) {
-    const text =
-        ways === 'bikeonly' && cycleway !== undefined && cycleway < 0.995
-            ? `Durchgehend Radweg gibt es hier nicht: ${percent(cycleway)} sind es, der Rest führt möglichst über Nebenstraßen.`
-            : ways === 'side' && main !== undefined && main >= 0.005
-              ? `Ganz ohne größere Straße geht es hier nicht: ${percent(main)} bleiben.`
-              : `${percent(busy)} auf Landes- und Bundesstraßen.`
-    return <p className="dim ways-note">{text}</p>
+/** Preferences use finite costs, not hard exclusions; surface any deviation honestly. */
+export function WaysNote({ facts, ways }: { facts: RouteFacts; ways: WaysId }) {
+    const deviation = waysDeviation(ways, facts)
+    const text = deviation ? deviation.message : `${percent(facts.busy)} auf Landes- und Bundesstraßen.`
+    return <p className={deviation ? 'ways-note ways-deviation' : 'dim ways-note'}>{text}</p>
 }
 
 /** The core idea made visible: your scribble stays, the route bends from the good road towards it. */

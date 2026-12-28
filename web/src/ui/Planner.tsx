@@ -19,7 +19,7 @@ import { findApproaches, type ClimbApproach } from '../lib/approaches'
 import { checkPassPoint, checkRouteClosures, NO_REPORT } from '../lib/closures'
 import type { PlaceResult } from '../lib/places'
 import { buildProfile, rideTimes } from '../lib/profile'
-import { RIDE_TYPES, rideType, WAYS, type RideType, type WaysId } from '../lib/rideTypes'
+import { RIDE_TYPES, rideType, WAYS, waysDeviation, waysOf, type RideType, type WaysId } from '../lib/rideTypes'
 import { RoutingError, type Point2 } from '../lib/routing'
 import { isFreehand } from '../lib/sketch'
 import { loadSyncToken, loadViewport, type Settings } from '../lib/store'
@@ -278,6 +278,7 @@ export default function Planner({ planner, settings, onSettings, dark, isSaved, 
     }
 
     const suggestions = found?.list
+    const wayDeviation = waysDeviation(state.ways, state.route?.facts)
     const missed = !!suggestions?.length && !fits(suggestions[0].route, found!.search)
     const freehand = isFreehand(state.strokes)
     const [first, last] = [state.strokes[0]?.[0], state.strokes.at(-1)?.[0]]
@@ -383,6 +384,9 @@ export default function Planner({ planner, settings, onSettings, dark, isSaved, 
                             <ChevronDown size={16} className="select-chevron" aria-hidden="true" />
                         </span>
                     </label>
+                    {!wayDeviation && waysOf(state.ways).hint && (
+                        <p className="dim ways-note">{waysOf(state.ways).hint}</p>
+                    )}
                     {state.route?.facts && <WaysNote facts={state.route.facts} ways={state.ways} />}
 
                     {tab === 'draw' ? (
@@ -554,6 +558,16 @@ export default function Planner({ planner, settings, onSettings, dark, isSaved, 
                         <span>Sperren nicht geprüft: automatische Abfragen sind aus.</span>
                     </div>
                 )}
+                {wayDeviation &&
+                    !warnings.length &&
+                    !(unchecked.length > 0 && state.route) &&
+                    !(!settings.lookups && (state.route || focus?.isPass)) &&
+                    !state.error && (
+                        <div className="map-warning warning-warn" role="status">
+                            <AlertTriangle size={18} aria-hidden="true" />
+                            <span>{wayDeviation.message}</span>
+                        </div>
+                    )}
                 {state.error && (
                     <div className="map-error" role="alert">
                         <p>
