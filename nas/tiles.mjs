@@ -1,5 +1,5 @@
-import { createWriteStream } from 'node:fs'
-import { chmod, mkdir, readdir, rename, stat, statfs, unlink } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { chmod, link, lstat, mkdir, open, readdir, rename, rmdir, stat, statfs, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -18,10 +18,60 @@ export function tileFromError(text) {
     return m && isValidTile(m[1]) ? m[1] : null
 }
 
+const PART = /^[EW]\d{1,3}_[NS]\d{1,2}\.rd5\.part\.(?:\d+\.\d+|[a-f0-9]{32})$/
+const MAX_AGE = 24 * 3600 * 1000
+
+async function cleanup(dir) {
+    for (const name of await readdir(dir)) {
+        if (!PART.test(name)) continue
+        const file = join(dir, name)
+        const info = await lstat(file).catch(() => null)
+        // Older versions encoded the creation time in the final component.
+        const created = name.match(/\.part\.\d+\.(\d+)$/)?.[1]
+        if (info?.isFile() && Date.now() - Number(created ?? info.mtimeMs) > MAX_AGE) await unlink(file).catch(() => {})
+    }
+}
+
+// Also detect cached or mislabelled error pages. This is a sanity check, not an RD5 decoder.
+async function usable(path, min, max) {
+    const info = await lstat(path)
+    if (!info.isFile()) throw new Error('Expected a regular tile')
+    // The download cap must never authorize replacing a larger, manually installed map.
+    if (info.size > max) throw new Error('Tile exceeds configured download limit')
+    if (info.size < min) return false
+    const handle = await open(path, 'r')
+    try {
+        const prefix = Buffer.alloc(512)
+        const { bytesRead } = await handle.read(prefix)
+        return !/^\s*(?:<!doctype\s+html|<html\b|<head\b|<body\b)/i.test(prefix.toString('utf8', 0, bytesRead))
+    } finally {
+        await handle.close()
+    }
+}
+
+// A concurrent winner owns the final name. Only repair an invalid existing file
+// under an exclusive directory lock, after checking it again. Never move a good tile aside.
+async function publish(part, target, min, max) {
+    try {
+        await link(part, target)
+        return
+    } catch (err) {
+        if (err.code !== 'EEXIST') throw err
+    }
+    if (await usable(target, min, max)) return
+    const lock = target + '.repair'
+    await mkdir(lock)
+    try {
+        if (!(await usable(target, min, max))) await rename(part, target)
+    } finally {
+        await rmdir(lock)
+    }
+}
+
 /**
- * On-demand BRouter .rd5 tile manager:
+ * Startup and on-demand BRouter .rd5 tile manager:
  * - Deduplicates concurrent downloads for the same tile
- * - Streams directly to disk (.part -> atomic rename) with low RAM footprint
+ * - Streams directly to disk (.part -> atomic publication) with low RAM footprint
  * - Rejects HTML/text error responses and enforces a hard byte cap
  * - Cleans up stale .part orphan files on startup
  * - Caches upstream 404s (e.g. open ocean) for 24 h
@@ -41,18 +91,7 @@ export function createTileManager({
     /** @type {Map<string, number>} */
     const notFound = new Map()
 
-    // Best-effort cleanup of orphaned .part files left by previous container restarts
-    if (segmentsDir) {
-        readdir(segmentsDir)
-            .then(entries =>
-                Promise.all(
-                    entries
-                        .filter(f => f.includes('.rd5.part.'))
-                        .map(f => unlink(join(segmentsDir, f)).catch(() => {})),
-                ),
-            )
-            .catch(() => {})
-    }
+    if (segmentsDir) cleanup(segmentsDir).catch(() => {})
 
     const rememberMiss = tile => {
         notFound.set(tile, Date.now())
@@ -70,38 +109,43 @@ export function createTileManager({
         }
     }
 
-    const ensureTile = async tile => {
-        if (!enabled || !segmentsDir || !isValidTile(tile)) return 'error'
+    const download = async tile => {
+        if (!segmentsDir || !isValidTile(tile)) return 'error'
         const cachedMiss = notFound.get(tile)
         if (cachedMiss && Date.now() - cachedMiss < NEGATIVE_TTL_MS) return 'not-found'
 
         const target = join(segmentsDir, `${tile}.rd5`)
         try {
-            const info = await stat(target)
-            if (info.size >= minTileBytes) return 'ok'
-        } catch {
-            // tile not on disk yet
+            if (await usable(target, minTileBytes, maxTileBytes)) return 'ok'
+        } catch (err) {
+            if (err.code !== 'ENOENT') return 'error'
         }
 
         const existing = inFlight.get(tile)
         if (existing) return existing
 
         const job = (async () => {
-            const part = join(segmentsDir, `${tile}.rd5.part.${process.pid}.${Date.now()}`)
+            const part = join(segmentsDir, `${tile}.rd5.part.${randomUUID().replaceAll('-', '')}`)
+            let owned = false
             try {
                 if (!(await hasSpace())) return 'disk-full'
                 await mkdir(segmentsDir, { recursive: true })
                 const url = `${tileBaseUrl.replace(/\/$/, '')}/${tile}.rd5`
-                const res = await fetchImpl(url, { signal: AbortSignal.timeout(90_000) })
-                if (res.status === 404) {
-                    rememberMiss(tile)
-                    return 'not-found'
+                const res = await fetchImpl(url, {
+                    signal: AbortSignal.timeout(90_000),
+                    headers: { 'accept-encoding': 'identity' },
+                })
+                const ct = (res.headers.get('content-type') ?? '').trim().toLowerCase()
+                const length = res.headers.get('content-length')
+                const declared = length === null ? null : Number(length)
+                if (res.status === 404) rememberMiss(tile)
+                const invalidLength = declared !== null && (
+                    !Number.isSafeInteger(declared) || declared < minTileBytes || declared > maxTileBytes
+                )
+                if (res.status !== 200 || !res.body || ct.startsWith('text/') || ct.startsWith('application/json') || invalidLength) {
+                    await res.body?.cancel().catch(() => {})
+                    return res.status === 404 ? 'not-found' : 'error'
                 }
-                if (!res.ok || !res.body) return 'error'
-                const ct = (res.headers?.get('content-type') ?? '').toLowerCase()
-                if (ct.startsWith('text/html') || ct.startsWith('application/json')) return 'error'
-                const declaredLen = Number(res.headers?.get('content-length') ?? 0)
-                if (Number.isFinite(declaredLen) && declaredLen > maxTileBytes) return 'error'
 
                 let bytes = 0
                 const limiter = new Transform({
@@ -111,27 +155,41 @@ export function createTileManager({
                         else cb(null, chunk)
                     },
                 })
-                await pipeline(Readable.fromWeb(res.body), limiter, createWriteStream(part))
-                const info = await stat(part)
-                if (info.size < minTileBytes) {
-                    await unlink(part).catch(() => {})
+                const handle = await open(part, 'wx')
+                owned = true
+                try {
+                    await pipeline(Readable.fromWeb(res.body), limiter, handle.createWriteStream())
+                } finally {
+                    await handle.close()
+                }
+                if ((declared !== null && bytes !== declared) || !(await usable(part, minTileBytes, maxTileBytes))) {
                     return 'error'
                 }
-                await chmod(part, 0o644).catch(() => {})
-                await rename(part, target)
-                console.log(`[tiles] downloaded ${tile}.rd5 (${(info.size / (1024 * 1024)).toFixed(1)} MB)`)
+                await chmod(part, 0o644)
+                await publish(part, target, minTileBytes, maxTileBytes)
                 return 'ok'
             } catch (e) {
                 console.error(`[tiles] failed ${tile}.rd5:`, e?.message ?? e)
-                await unlink(part).catch(() => {})
                 return 'error'
             } finally {
+                if (owned) await unlink(part).catch(() => {})
                 inFlight.delete(tile)
             }
         })()
 
         inFlight.set(tile, job)
         return job
+    }
+
+    const ensureTile = tile => enabled ? download(tile) : Promise.resolve('error')
+
+    // Explicit startup tiles remain independent of AUTO_DOWNLOAD_TILES.
+    const preload = async names => {
+        for (const tile of new Set(names.split(/\s+/).filter(Boolean))) {
+            if (!isValidTile(tile)) continue
+            const result = await download(tile)
+            if (result !== 'ok') console.warn(`[tiles] startup ${tile}: ${result}`)
+        }
     }
 
     const listTiles = async () => {
@@ -202,5 +260,5 @@ export function createTileManager({
         return { ...last, downloaded }
     }
 
-    return { ensureTile, listTiles, proxyBrouter }
+    return { ensureTile, preload, listTiles, proxyBrouter }
 }

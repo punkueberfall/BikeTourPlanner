@@ -98,7 +98,7 @@ npm run dev
 2. Repository URL: `https://github.com/punkueberfall/BikeTourPlanner`, reference `refs/heads/main`, compose path `nas/docker-compose.yml`.
 3. **Deploy the stack.** Available on port **`8788`**.
 
-On first boot, `nas/routing.sh` downloads the configured `TILES` (1.5 GB default covering Western/Central Europe + Taiwan) into the persistent `tiles` volume in the background — each region works as soon as its tile finishes downloading. When you plan a route in a region whose `.rd5` tile is not installed yet, the NAS pipeline (`nas/tiles.mjs`) **automatically downloads the missing 5×5° tile on demand** (streamed atomically via `.part` → `rename`, deduplicated across parallel requests, with 24 h ocean-404 cache and a 500 MB free-disk guard) and retries BRouter transparently. Update anytime via **Pull and redeploy** (tiles persist).
+On startup, the sync sidecar preloads the configured `TILES` (1.5 GB default covering Western/Central Europe + Taiwan) into the persistent `tiles` volume in the background — each region works as soon as its tile finishes downloading. When you plan a route in a region whose `.rd5` tile is not installed yet, the NAS pipeline (`nas/tiles.mjs`) **automatically downloads the missing 5×5° tile on demand** (streamed to a private temporary file and published atomically, deduplicated across parallel requests, with 24 h ocean-404 cache and a 500 MB free-disk guard) and retries BRouter transparently. Both paths use the same size, HTTP and content checks. Explicit `TILES` still load with `AUTO_DOWNLOAD_TILES=false`. The shared volume must support hard links. Update both services together via **Pull and redeploy** (tiles persist).
 
 Without Portainer:
 
