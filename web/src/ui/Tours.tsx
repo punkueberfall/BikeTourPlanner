@@ -14,7 +14,7 @@ import { useMemo, useRef, useState } from 'react'
 import { date, hm, km } from '../lib/format'
 import { fromGpx, localDate } from '../lib/gpx'
 import { rideType } from '../lib/rideTypes'
-import { newId, parseBackup, toBackup, type Tour } from '../lib/store'
+import { isTour, newId, parseBackup, toBackup, type Tour } from '../lib/store'
 import type { AddedCount } from '../lib/sync'
 import { trackToStroke } from '../usePlanner'
 import { MiniProfile, saveFile, TrackShape, type Notify } from './bits'
@@ -69,23 +69,28 @@ export default function Tours({ tours, onChange, onImport, onDelete, onOpen, not
                 const text = await file.text()
                 if (/\.json$/i.test(file.name)) added.push(...parseBackup(text))
                 else {
-                    const track = fromGpx(text, file.name.replace(/\.gpx$/i, ''))
-                    added.push({
-                        id: newId(),
-                        name: track.name,
-                        createdAt: new Date().toISOString(),
-                        typeId: 'tour',
-                        strokes: [trackToStroke(track.route.coords)],
-                        fidelity: 90,
-                        route: track.route,
-                        rides: track.date ? [track.date] : [],
-                    })
+                    const tracks = fromGpx(text, file.name.replace(/\.gpx$/i, ''))
+                    for (const track of tracks) {
+                        const tour: Tour = {
+                            id: newId(),
+                            name: track.name,
+                            createdAt: new Date().toISOString(),
+                            typeId: 'tour',
+                            strokes: [trackToStroke(track.route.coords)],
+                            fidelity: 90,
+                            route: track.route,
+                            rides: track.date ? [track.date] : [],
+                        }
+                        if (isTour(tour)) added.push(tour)
+                        else problems.push(`„${track.name}“: Die GPX-Strecke überschreitet die Grenzen für Tourdaten.`)
+                    }
                 }
             } catch (e) {
                 problems.push(`${file.name}: ${e instanceof Error ? e.message : 'nicht lesbar'}`)
             }
         }
         const count = added.length ? await onImport(added) : null
+        if (count?.skipped?.length) problems.push('Zusammenführung zu groß für Tour ' + count.skipped.join(', '))
         if (problems.length) notify(problems.join(' '))
         else if (count?.added === 1 && added.length === 1) notify(`„${added[0].name}“ importiert.`)
         else if (count) notify(`Import: ${count.added} neu, ${count.merged} ergänzt, ${count.same} unverändert.`)

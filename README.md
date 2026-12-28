@@ -39,6 +39,7 @@
 - **Place & Pass Search + Climb Approaches:** Keyless Photon place/pass search highlights the exact spot with a pulsing pin, name pill & 1-tap `+ Punkt`. For passes and saddles (e.g. *Gollersattel*, *Rechberg*, *Gaberl*), BRouter automatically discovers and highlights all real climb approaches (distance, elevation gain & average grade) right on the map, clickable to adopt into your route.
 - **Map Climb Highlights, Pass Closures & Profile Warning Markers:** Every climb on a planned route is highlighted directly on the map with numbered summit badges synced to the elevation panorama. Checks against three sources warn of **live road closures** (optional free `TOMTOM_API_KEY` on NAS), **OSM seasonal winter closures & roadworks** (`access:conditional` via Overpass), and **summit snow/frost** (Open-Meteo `snow_depth` & temperature) — rendered both as clickable `km`-badged cards and as **interactive `!` markers right on the elevation profile** at the exact location. When a source does not answer, the app says what it could not check.
 - **Tours, Search/Sort/Rename, Statistics & Export:** Search saved tours by name, ride type, or cached pass name, sort by date/distance/climbing/name, rename inline, log rides, import recorded GPX tracks, compare year-to-date kilometres and elevation against last year, and export via GPX download, Web Share Sheet, or one-click handoff to **Komoot** and **Garmin Connect**.
+- **GPX segments and dismounts:** Each usable track segment imports as a separate tour. This keeps gaps out of distance and climbing totals. BRouter routes show the distance to push the bike. Time estimates assume 4 km/h on these sections. GPX track descriptions list their metre ranges from the start. Some devices hide GPX descriptions.
 - **Offline-Ready PWA:** Saved tours, elevation profiles, statistics, and GPX export continue working without the routing server, and visited map/terrain tiles stay cached.
 
 ---
@@ -127,6 +128,7 @@ Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbs
 - **Routen-Anstiege, Pass-/Sperrenprüfung & Profil-Info-Marker:** Alle Anstiege deiner Route werden direkt auf der Karte farbig markiert (inkl. Gipfel-Badges). Eine 3-Quellen-Prüfung warnt vor **Live-Vollsperrungen** (optionaler kostenloser `TOMTOM_API_KEY` am NAS), **OSM-Wintersperren/Baustellen** (`access:conditional`) sowie **Gipfelschnee & Frost** (Open-Meteo) — sichtbar sowohl als klickbare `km`-Karten unter dem Profil als auch als **interaktive `!`-Marker direkt an der zutreffenden Stelle im Höhenprofil**. Antwortet eine Quelle nicht, steht dabei, was ungeprüft blieb.
 - **Multi-Device & Multi-User NAS-Sync:** Touren & gefahrene Termine bleiben Offline-First in der Browser-IndexedDB und synchronisieren sich über den NAS-Sidecar (`nas/sync.mjs`) automatisch, wobei nur geänderte Touren übertragen werden, zwischen Desktop & Smartphone — hinter **Cloudflare Access** mit automatischer Nutzer-Trennung pro E-Mail (`PRIMARY_USER` optional).
 - **Touren, Suche/Sortierung/Umbenennen, Statistik & Export:** Gespeicherte Touren nach Name, Fahrtyp oder Pass durchsuchen, sortieren (Neueste, Länge, Hm, Name), direkt umbenennen, als gefahren markieren, GPX importieren, Jahresverlauf gegen das Vorjahr vergleichen, als GPX teilen oder direkt an **Komoot** und **Garmin Connect** übergeben.
+- **GPX und Schiebestrecken:** Jedes nutzbare Tracksegment wird eine eigene Tour. Lücken zählen weder zur Strecke noch zu den Höhenmetern. Für Schiebestrecken rechnet der Planer mit 4 km/h. Im GPX stehen die Abschnitte in der Trackbeschreibung als Meter ab Start. Manche Geräte blenden diese Beschreibung aus.
 
 ### Tests & Checks lokal ausführen
 
@@ -195,6 +197,8 @@ Ist der Haken aus, werden keine Ortsnamen, Sperren, Baustellen oder Schneelagen 
 ---
 
 ## Security & Configuration / Sicherheit & Konfiguration
+
+**When updating the NAS**, rebuild the web, sync and routing services together. Close older BikeTourPlanner tabs before reopening the app. Each account upgrades its local IndexedDB database to version 2 on first use. Tour changes and deletion markers then commit together. The upgrade imports existing local deletion markers and leaves the original browser data in place. If another tab blocks the upgrade, close it and reload. Keep a JSON backup before updating.
 
 **Before upgrading a shared browser**, save any unfinished plan as a tour and note your FTP and weight. Older drafts, map views and rider values without an owner stay in browser storage but are no longer displayed or uploaded. This also applies to standalone installations. New guest data follows the first account to sign in. Theme and automatic lookup preferences remain device-wide.
 

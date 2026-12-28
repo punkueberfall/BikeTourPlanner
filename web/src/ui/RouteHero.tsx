@@ -27,12 +27,12 @@ export function useAnalysis(route: Route | null, typeId: string, rider: Rider, w
     const terrain = useMemo(() => {
         if (!route) return null
         const profile = buildProfile(route.coords, route.distance)
-        return { profile, climbs: findClimbs(profile) }
+        return { profile, climbs: findClimbs(profile), walking: route.walking }
     }, [route])
     return useMemo(() => {
         if (!terrain) return null
         const type = rideType(typeId)
-        return { ...terrain, times: rideTimes(terrain.profile, rider, type.effort, type.crr, wind) }
+        return { ...terrain, times: rideTimes(terrain.profile, rider, type.effort, type.crr, wind, terrain.walking) }
     }, [terrain, typeId, rider.ftp, rider.weight, wind?.speedMs, wind?.fromDeg, wind?.tempC])
 }
 

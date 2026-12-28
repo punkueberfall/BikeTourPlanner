@@ -46,21 +46,23 @@ export default function SyncStatus({ status, token, onToken, onSync }: Props) {
 
     if (status.mode === 'unknown' || status.mode === 'unavailable') return null
 
-    const bad = status.mode === 'error' || status.mode === 'unauthorized'
-    const label =
-        status.mode === 'syncing'
-            ? 'Synchronisiere …'
-            : status.mode === 'ok'
-              ? status.lastSync
-                  ? `Synchronisiert (${status.lastSync})`
-                  : 'Synchronisiert'
-              : status.message || 'Sync-Status'
+    const partial = status.mode === 'ok' && !!status.message
+    const bad = partial || status.mode === 'error' || status.mode === 'unauthorized'
+    const label = partial
+        ? 'Teilweise synchronisiert'
+        : status.mode === 'syncing'
+          ? 'Synchronisiere …'
+          : status.mode === 'ok'
+            ? status.lastSync
+                ? `Synchronisiert (${status.lastSync})`
+                : 'Synchronisiert'
+            : status.message || 'Sync-Status'
 
     return (
         <div ref={wrap} className="sync-wrap">
             <button
                 type="button"
-                className={`icon sync-btn sync-${status.mode}`}
+                className={`icon sync-btn sync-${partial ? 'offline' : status.mode}`}
                 aria-expanded={open}
                 aria-label={`Touren-Sync: ${label}`}
                 title={label}
@@ -79,16 +81,19 @@ export default function SyncStatus({ status, token, onToken, onSync }: Props) {
                     <p className="sync-head">
                         <b>NAS-Sync</b>
                         <span className={bad ? 'error' : 'dim'}>
-                            {status.mode === 'ok'
-                                ? status.lastSync
-                                    ? `Aktuell · ${status.lastSync}`
-                                    : 'Aktuell'
-                                : status.mode === 'syncing'
-                                  ? 'Synchronisiere …'
-                                  : status.message}
+                            {partial
+                                ? 'Teilweise synchronisiert'
+                                : status.mode === 'ok'
+                                  ? status.lastSync
+                                      ? `Aktuell · ${status.lastSync}`
+                                      : 'Aktuell'
+                                  : status.mode === 'syncing'
+                                    ? 'Synchronisiere …'
+                                    : status.message}
                         </span>
                         {status.user && <span className="dim">{status.user}</span>}
                     </p>
+                    {status.mode === 'ok' && status.message && <p className="dim">{status.message}</p>}
                     {editToken ? (
                         <form
                             className="sync-token-form"

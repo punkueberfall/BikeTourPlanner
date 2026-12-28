@@ -12,7 +12,14 @@ export interface Ride {
 
 export const tourSeconds = (tour: Tour, rider: Rider): number => {
     const type = rideType(tour.typeId)
-    const times = rideTimes(buildProfile(tour.route.coords, tour.route.distance), rider, type.effort, type.crr)
+    const times = rideTimes(
+        buildProfile(tour.route.coords, tour.route.distance),
+        rider,
+        type.effort,
+        type.crr,
+        undefined,
+        tour.route.walking,
+    )
     return times[times.length - 1]
 }
 

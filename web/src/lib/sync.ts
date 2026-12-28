@@ -1,5 +1,5 @@
 import { withTimeout } from './routing'
-import { isTour, type Tour } from './store'
+import { isDate, isSafeKey, isTour, tourLabel, type Tour } from './store'
 
 export interface SyncRider {
     ftp: number
@@ -18,7 +18,7 @@ export interface SyncPayload {
 type SyncAnswer = SyncPayload & { need?: string[] }
 
 export type SyncResult =
-    | { status: 'ok'; payload: SyncPayload; user?: string }
+    | { status: 'ok'; payload: SyncPayload; user?: string; message?: string }
     | { status: 'unavailable' }
     | { status: 'other-user'; user: string }
     | { status: 'auth-expired'; message: string }
@@ -26,17 +26,25 @@ export type SyncResult =
     | { status: 'error'; message: string; offline: boolean }
 
 const TOMBSTONE_TTL_MS = 90 * 24 * 3600 * 1000
-const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+const MAX_TOURS = 5000
+const MAX_DELETED = 10_000
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-const isSafeKey = (k: string) => k.length > 0 && k.length <= 160 && !FORBIDDEN_KEYS.has(k)
-const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d-\d\d/.test(v)
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
 export function parseSyncPayload(raw: unknown): SyncPayload | null {
-    if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.tours) || !raw.tours.every(isTour)) return null
+    if (
+        !isRecord(raw) ||
+        raw.version !== 1 ||
+        !Array.isArray(raw.tours) ||
+        raw.tours.length > MAX_TOURS ||
+        !raw.tours.every(isTour)
+    )
+        return null
     if (!isRecord(raw.deleted)) return null
     const deleted: Record<string, string> = Object.create(null)
-    for (const [k, v] of Object.entries(raw.deleted)) {
+    const entries = Object.entries(raw.deleted)
+    if (entries.length > MAX_DELETED) return null
+    for (const [k, v] of entries) {
         if (!isSafeKey(k) || !isDate(v)) return null
         deleted[k] = v
     }
@@ -111,6 +119,7 @@ export interface AddedCount {
     added: number
     merged: number
     same: number
+    skipped?: string[]
 }
 
 /** Adds imported or restored tours without losing newer data; takes them off the list of deleted ones. */
@@ -119,7 +128,16 @@ export function addTours(stored: Tour[], incoming: Tour[], deleted: Record<strin
     const count: AddedCount = { added: 0, merged: 0, same: 0 }
     for (const t of incoming) {
         const old = byId.get(t.id)
-        const next = old ? mergeTour(old, t) : deleted[t.id] ? { ...t, updatedAt: now } : t
+        const deletedAt = Object.hasOwn(deleted, t.id) ? deleted[t.id] : undefined
+        const timestamp = deletedAt === undefined ? NaN : Date.parse(deletedAt)
+        const updatedAt =
+            deletedAt && deletedAt >= now && Number.isFinite(timestamp) ? new Date(timestamp + 1).toISOString() : now
+        const next = old ? mergeTour(old, t) : deletedAt ? { ...t, updatedAt } : t
+        // Two legal histories or place caches can exceed a limit when combined.
+        if (old && !isTour(next)) {
+            ;(count.skipped ??= []).push(t.id)
+            continue
+        }
         if (!old) count.added++
         else if (JSON.stringify(next) === JSON.stringify(old)) count.same++
         else count.merged++
@@ -130,7 +148,12 @@ export function addTours(stored: Tour[], incoming: Tour[], deleted: Record<strin
 }
 
 /** Deterministic offline-first merge: per-tour LWW with ride-date & placeName union plus tombstones. */
-export function mergeSync(local: SyncPayload, remote: SyncPayload, nowMs = Date.now()): SyncPayload {
+export function mergeSync(
+    local: SyncPayload,
+    remote: SyncPayload,
+    nowMs = Date.now(),
+    conflicts = new Set<string>(),
+): SyncPayload {
     const localMap = new Map(local.tours.map(t => [t.id, t]))
     const remoteMap = new Map(remote.tours.map(t => [t.id, t]))
     const ids = new Set([
@@ -146,20 +169,31 @@ export function mergeSync(local: SyncPayload, remote: SyncPayload, nowMs = Date.
     for (const id of ids) {
         const l = localMap.get(id)
         const r = remoteMap.get(id)
-        const lDel = local.deleted[id]
-        const rDel = remote.deleted[id]
+        const lDel = Object.hasOwn(local.deleted, id) ? local.deleted[id] : undefined
+        const rDel = Object.hasOwn(remote.deleted, id) ? remote.deleted[id] : undefined
         const delAt = lDel && rDel ? (lDel >= rDel ? lDel : rDel) : (lDel ?? rDel)
         const lAt = l ? tourTimestamp(l) : ''
         const rAt = r ? tourTimestamp(r) : ''
         const latestTour = lAt >= rAt ? lAt : rAt
 
+        // A legacy local record that the server cannot accept stays available for repair.
+        if (l && (r || delAt) && !isTour(l)) {
+            tours.push(l)
+            continue
+        }
         if (delAt && (!latestTour || delAt > latestTour)) {
             if (delAt >= cutoff) deleted[id] = delAt
             continue
         }
-        if (l && r)
-            tours.push(mergeTour(r, l)) // like the server, so that both end up with the same
-        else {
+        if (l && r) {
+            const merged = mergeTour(r, l)
+            if (isTour(merged)) tours.push(merged)
+            else {
+                // Keep both devices' original versions until the conflict is resolved.
+                conflicts.add(id)
+                tours.push(l)
+            }
+        } else {
             const only = l ?? r
             if (only) tours.push(only)
         }
@@ -190,7 +224,21 @@ export async function syncWithServer(
     owner = '',
     signal?: AbortSignal,
 ): Promise<SyncResult> {
-    let mine = local
+    const skipped: Tour[] = []
+    const tours: Tour[] = []
+    for (const tour of local.tours) {
+        if (isTour(tour)) tours.push(tour)
+        else skipped.push(tour)
+    }
+    const blockedIds = new Set(skipped.map(tour => tour.id))
+    const invalidNotes: string[] = []
+    const deleted: Record<string, string> = Object.create(null)
+    for (const [id, at] of Object.entries(local.deleted)) {
+        if (!isSafeKey(id) || !isDate(at)) invalidNotes.push(tourLabel({ id }))
+        else if (!blockedIds.has(id)) deleted[id] = at
+    }
+    const conflicts = new Set<string>()
+    let mine = { ...local, tours, deleted }
     let upload: Tour[] = []
     const sent = new Set<string>()
     for (;;) {
@@ -199,12 +247,13 @@ export async function syncWithServer(
         if (result.status !== 'ok') return result
         const { need, ...theirs } = result.payload
         const stored = new Map(theirs.tours.map(t => [t.id, JSON.stringify(t)]))
-        mine = mergeSync(mine, theirs)
+        mine = mergeSync(mine, theirs, Date.now(), conflicts)
         upload = []
         let size = 0
         for (const t of mine.tours) {
             // a server from before the hashes names nothing, but answers with everything it has
-            if (sent.has(t.id) || (need && !need.includes(t.id))) continue
+            if (conflicts.has(t.id) || blockedIds.has(t.id) || sent.has(t.id) || (need && !need.includes(t.id)))
+                continue
             const text = JSON.stringify(t)
             if (text === stored.get(t.id)) continue
             size += text.length
@@ -212,7 +261,21 @@ export async function syncWithServer(
             upload.push(t)
             sent.add(t.id)
         }
-        if (!upload.length) return { ...result, payload: mine }
+        if (!upload.length) {
+            const labels = [
+                ...skipped.map((tour, i) => tourLabel(tour) || `Tour ${i + 1}`),
+                ...invalidNotes,
+                ...conflicts,
+            ]
+            if (!labels.length) return { ...result, payload: mine }
+            const unsynced =
+                labels.slice(0, 3).join(', ') + (labels.length > 3 ? ` und ${labels.length - 3} weitere` : '')
+            return {
+                ...result,
+                payload: mine,
+                message: `Ungültige oder zu große Tourdaten beim Sync übersprungen: ${unsynced}.`,
+            }
+        }
     }
 }
 

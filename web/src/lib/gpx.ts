@@ -1,13 +1,18 @@
-import { metres, type Point3, type Route } from './routing'
+import { type Walk, metres, type Point3, type Route } from './routing'
 
 const escapeXml = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 
-export function toGpx(name: string, coords: Point3[]): string {
+export function toGpx(name: string, coords: Point3[], walking: Walk[] = []): string {
+    const desc = walking.length
+        ? '<desc>Fahrrad schieben: ' +
+          walking.map(w => Math.floor(w.from) + '–' + Math.ceil(w.to) + ' m ab Start').join(', ') +
+          '</desc>'
+        : ''
     const points = coords.map(c => `<trkpt lat="${c[1]}" lon="${c[0]}"><ele>${c[2].toFixed(1)}</ele></trkpt>`)
     return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="BikeTourPlanner" xmlns="http://www.topografix.com/GPX/1/1">
 <metadata><name>${escapeXml(name)}</name></metadata>
-<trk><name>${escapeXml(name)}</name><type>cycling</type><trkseg>
+<trk><name>${escapeXml(name)}</name>${desc}<type>${walking.length ? 'cycling and walking' : 'cycling'}</type><trkseg>
 ${points.join('\n')}
 </trkseg></trk>
 </gpx>
@@ -27,46 +32,67 @@ function parseFinite(raw: string | null | undefined): number {
     return Number.isFinite(n) ? n : NaN
 }
 
+const childrenNamed = (parent: Element, name: string) =>
+    Array.from(parent.children).filter(child => child.localName === name)
+
 function pointDate(point: Element): string | null {
     // Route points can have a planned schedule and metadata can date the export.
-    if (point.tagName !== 'trkpt') return null
-    const raw = Array.from(point.children)
-        .find(child => child.tagName === 'time')
-        ?.textContent?.trim()
+    if (point.localName !== 'trkpt') return null
+    const raw = childrenNamed(point, 'time')[0]?.textContent?.trim()
     if (!raw) return null
     const time = new Date(raw)
     return Number.isNaN(time.getTime()) ? null : localDate(time)
 }
 
-export function fromGpx(xml: string, fallbackName: string): ImportedTrack {
-    const doc = new DOMParser().parseFromString(xml, 'application/xml')
-    if (doc.getElementsByTagName('parsererror').length) throw new Error('Das ist keine gültige GPX-Datei.')
-    let points = Array.from(doc.getElementsByTagName('trkpt'))
-    if (!points.length) points = Array.from(doc.getElementsByTagName('rtept'))
-    const elevationOf = (p: Element) => parseFinite(p.getElementsByTagName('ele')[0]?.textContent)
-    // recordings often start before the first elevation is known
-    let known = points.map(elevationOf).find(Number.isFinite) ?? 0
-    const coords: Point3[] = []
+function importSegment(points: Element[], name: string): ImportedTrack | null {
+    const valid = points.flatMap(point => {
+        const lon = parseFinite(point.getAttribute('lon'))
+        const lat = parseFinite(point.getAttribute('lat'))
+        if (Math.abs(lon) > 180 || Math.abs(lat) > 90 || !Number.isFinite(lon) || !Number.isFinite(lat)) return []
+        return [{ point, lon, lat, ele: parseFinite(childrenNamed(point, 'ele')[0]?.textContent) }]
+    })
+    if (valid.length < 2) return null
+
+    // Recordings often start before the first elevation is known.
+    let known = valid.find(({ ele }) => Number.isFinite(ele))?.ele ?? 0
     let date: string | null = null
-    for (const p of points) {
-        const lon = parseFinite(p.getAttribute('lon'))
-        const lat = parseFinite(p.getAttribute('lat'))
-        const ele = elevationOf(p)
+    const coords: Point3[] = valid.map(({ point, lon, lat, ele }) => {
         if (Number.isFinite(ele)) known = ele
-        if (Math.abs(lon) <= 180 && Math.abs(lat) <= 90) {
-            coords.push([lon, lat, known])
-            date ??= pointDate(p)
-        }
-    }
-    if (coords.length < 2) throw new Error('In der GPX-Datei steht keine Strecke.')
+        date ??= pointDate(point)
+        return [lon, lat, known]
+    })
     let distance = 0
     for (let i = 1; i < coords.length; i++) distance += metres(coords[i - 1], coords[i])
-    const track = Array.from(doc.getElementsByTagName('trk'))[0] ?? doc
-    return {
-        name: track.getElementsByTagName('name')[0]?.textContent?.trim().slice(0, 80) || fallbackName,
-        date,
-        route: { coords: thin(coords), distance, ...climbing(coords), surface: {}, facts: null },
+    return { name, date, route: { coords: thin(coords), distance, ...climbing(coords), surface: {}, facts: null } }
+}
+
+/** Each track segment becomes its own tour, with no joining line or statistics across GPX breaks. */
+export function fromGpx(xml: string, fallbackName: string): ImportedTrack[] {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml')
+    const root = doc.documentElement
+    if (root.localName !== 'gpx' || doc.getElementsByTagName('parsererror').length)
+        throw new Error('Das ist keine gültige GPX-Datei.')
+
+    const nameOf = (track: Element) =>
+        childrenNamed(track, 'name')[0]?.textContent?.trim() || fallbackName.trim() || 'Strecke'
+    const imported = childrenNamed(root, 'trk')
+        .flatMap(track => {
+            const name = nameOf(track)
+            return childrenNamed(track, 'trkseg').map(segment => importSegment(childrenNamed(segment, 'trkpt'), name))
+        })
+        .filter(track => track !== null)
+    if (!imported.length) {
+        for (const route of childrenNamed(root, 'rte')) {
+            const track = importSegment(childrenNamed(route, 'rtept'), nameOf(route))
+            if (track) imported.push(track)
+        }
     }
+    if (!imported.length) throw new Error('In der GPX-Datei steht keine Strecke.')
+
+    return imported.map((track, i) => {
+        const suffix = imported.length > 1 ? ` (${i + 1}/${imported.length})` : ''
+        return { ...track, name: track.name.slice(0, 80 - suffix.length) + suffix }
+    })
 }
 
 /** A recording has a point per second; one every 25 m keeps the line and the elevation at a third of the size. */

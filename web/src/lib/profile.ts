@@ -1,4 +1,4 @@
-import { metres, type Point3 } from './routing'
+import { metres, type Point3, type Walk } from './routing'
 
 /** Elevation resampled to even steps, the basis for the chart, climbs and riding time. */
 export interface Profile {
@@ -159,9 +159,11 @@ export function rideTimes(
     effort: number,
     crr: number,
     wind?: WindConditions,
+    walking: Walk[] = [],
 ): number[] {
     const { step, elevation: e, position } = profile
     const times = [0]
+    let first = 0
     for (let i = 1; i < e.length; i++) {
         const grade = step > 0 ? (e[i] - e[i - 1]) / step : 0
         // riders push uphill, cruise on the flat and coast downhill
@@ -172,10 +174,15 @@ export function rideTimes(
             // wind.fromDeg == bearing means pure headwind (+speedMs)
             headwindMs = wind.speedMs * Math.cos((wind.fromDeg - bearing) * RAD)
         }
-        times.push(
-            times[i - 1] +
-                step / speedAt(rider.ftp * share, grade, rider.weight + BIKE_KG, crr, headwindMs, wind?.tempC),
-        )
+        // A short dismount may occupy only a fraction of a chart sample.
+        const end = i * step
+        const start = end - step
+        while (first < walking.length && walking[first].to <= start) first++
+        let pushed = 0
+        for (let j = first; j < walking.length && walking[j].from < end; j++)
+            pushed += Math.min(end, walking[j].to) - Math.max(start, walking[j].from)
+        const speed = speedAt(rider.ftp * share, grade, rider.weight + BIKE_KG, crr, headwindMs, wind?.tempC)
+        times.push(times[i - 1] + (step - pushed) / speed + pushed / (4 / 3.6))
     }
     return times
 }

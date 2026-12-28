@@ -1,7 +1,7 @@
 import { AlertTriangle, ArrowLeft, ArrowLeftRight, Pencil, Wind } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { checkRouteClosures, NO_REPORT } from '../lib/closures'
-import { dec, duration, hm, int, km, percent } from '../lib/format'
+import { dec, duration, hm, int, km, percent, walkingLabel } from '../lib/format'
 import { placeKey, resolveRoutePlaces } from '../lib/places'
 import { minMax, rideTimes } from '../lib/profile'
 import { rideType } from '../lib/rideTypes'
@@ -58,7 +58,9 @@ export default function RouteDetail({
     const [mapBox, mapWidth] = useWidth<HTMLDivElement>()
     const narrow = useMediaQuery('(max-width: 699px)')
     const [placeNames, setPlaceNames] = useState<Record<string, string>>(() => route.placeNames ?? {})
-    const [{ warnings, unchecked, tomtomEnabled }, setReport] = useState(NO_REPORT)
+    const [checked, setChecked] = useState<{ profile: typeof analysis.profile; report: typeof NO_REPORT } | null>(null)
+    const { warnings, unchecked, tomtomEnabled } =
+        settings.lookups && checked?.profile === analysis.profile ? checked.report : NO_REPORT
     const [selectedWarningId, setSelectedWarningId] = useState<string | null>(null)
 
     const { profile, climbs, times } = analysis
@@ -70,10 +72,17 @@ export default function RouteDetail({
     const windSummary = useMemo(() => {
         if (!windOn || !wind) return null
         const stats = analyzeWind(profile, wind)
-        const calmTotal = rideTimes(profile, { ftp, weight: settings.weight }, type.effort, type.crr).at(-1)!
+        const calmTotal = rideTimes(
+            profile,
+            { ftp, weight: settings.weight },
+            type.effort,
+            type.crr,
+            undefined,
+            route.walking,
+        ).at(-1)!
         const deltaMin = Math.round((total - calmTotal) / 60)
         return { stats, deltaMin }
-    }, [windOn, wind, profile, ftp, settings.weight, type.effort, type.crr, total])
+    }, [windOn, wind, profile, ftp, settings.weight, type.effort, type.crr, total, route.walking])
 
     // Resolve pass/summit names for major climbs & destination via keyless Photon (cached on tour)
     useEffect(() => {
@@ -91,13 +100,13 @@ export default function RouteDetail({
     }, [route, profile, climbs, settings.lookups])
 
     useEffect(() => {
-        setReport(NO_REPORT)
+        setChecked(null)
         setSelectedWarningId(null)
         if (!settings.lookups) return
         const controller = new AbortController()
         checkRouteClosures(profile, loadSyncToken(), controller.signal).then(report => {
             if (controller.signal.aborted) return
-            setReport(report)
+            setChecked({ profile, report })
         })
         return () => controller.abort()
     }, [profile, settings.lookups])
@@ -170,7 +179,8 @@ export default function RouteDetail({
                     <div>
                         <dd>{duration(total)}</dd>
                         <dt>
-                            geschätzt mit {ftp} W FTP
+                            {route.walking?.length ? walkingLabel(route.walking) + ' (4 km/h), ' : ''}geschätzt mit{' '}
+                            {ftp} W FTP
                             {windOn && wind
                                 ? `, ${int(wind.speedKmh)} km/h ${windCompass(wind.fromDeg)}`
                                 : ', ohne Pausen'}

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 // @ts-expect-error plain ESM server module in nas/
 import { createSyncServer, mergePayloads, validatePayload } from '../../nas/sync.mjs'
 import { editTour, type Tour } from '../src/lib/store'
-import { mergeSync, parseSyncPayload, syncWithServer, type SyncPayload } from '../src/lib/sync'
+import { addTours, mergeSync, parseSyncPayload, syncWithServer, type SyncPayload } from '../src/lib/sync'
 import { route, tour } from './helpers'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -66,6 +66,17 @@ describe('mergeSync (client deterministic merge)', () => {
             deleted: {},
         }
         expect(mergeSync(restoredLocal, deletedRemote).tours.map(t => t.id)).toEqual(['a'])
+    })
+
+    it('restores a tour with a stamp strictly newer than its deletion', () => {
+        const deletedAt = '2026-06-05T10:00:00.001Z'
+        const deleted = { a: deletedAt }
+        const restore = addTours([], [tour()], deleted, '2026-06-05T10:00:00.000Z')
+        expect(restore.tours[0].updatedAt).toBe('2026-06-05T10:00:00.002Z')
+        expect(deleted).toEqual({})
+        const remote: SyncPayload = { version: 1, tours: [], deleted: { a: deletedAt } }
+        const local: SyncPayload = { version: 1, tours: restore.tours, deleted }
+        expect(mergeSync(local, remote).tours).toEqual(restore.tours)
     })
 
     it('treats 404 as unavailable so local installs without sync stay quiet', async () => {
@@ -228,6 +239,75 @@ describe('nas/sync.mjs HTTP sidecar', () => {
         }
         return { sync, sent, received, close }
     }
+
+    it('uploads valid tours while identifying and keeping invalid legacy records on the device', async () => {
+        const { url, close } = await listen({})
+        const real = globalThis.fetch
+        const badName = tour({ id: 'legacy', name: `Lokal ${'x'.repeat(201)}` })
+        const badId = tour({ id: 'x'.repeat(161), name: 'Falsche ID' })
+        const valid = tour({ id: 'valid' })
+        const deletedAt = '2099-12-01T10:00:00.000Z'
+        const local: SyncPayload = { version: 1, tours: [badName, badId, valid], deleted: { [badId.id]: deletedAt } }
+        vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+            const payload = JSON.parse(String(init.body))
+            expect(Object.keys(payload.known)).toEqual([valid.id])
+            expect(payload.tours.map((tour: Tour) => tour.id)).not.toContain(badName.id)
+            expect(payload.deleted).not.toHaveProperty(badId.id)
+            return real(`${url}/sync`, init)
+        })
+        try {
+            const deletion = await real(`${url}/sync`, {
+                method: 'POST',
+                body: JSON.stringify({ version: 1, tours: [], deleted: { [badName.id]: deletedAt } }),
+            })
+            expect(deletion.ok).toBe(true)
+            const synced = await syncWithServer(local)
+            expect(synced.status).toBe('ok')
+            if (synced.status !== 'ok') throw new Error(synced.status)
+            expect(synced.message).toMatch(/Lokal.*Falsche ID/)
+            expect(synced.payload.tours).toEqual([valid])
+            expect(mergeSync(local, synced.payload).tours).toEqual([badName, badId, valid])
+            const server = await (await real(url)).json()
+            expect(server.tours).toEqual([valid])
+        } finally {
+            close()
+        }
+    })
+
+    it('keeps over-limit unions separate during import and sync without blocking the next tour', async () => {
+        const version = (prefix: string) =>
+            tour({
+                id: 'oversize',
+                route: route({
+                    placeNames: Object.fromEntries(Array.from({ length: 251 }, (_, i) => [prefix + i, 'Place'])),
+                }),
+            })
+        const a = version('a'),
+            b = version('b'),
+            other = tour({ id: 'other' })
+        const restored = addTours([a], [b, other], {}, new Date().toISOString())
+        expect(restored.tours).toEqual([a, other])
+        expect(restored.count.skipped).toEqual(['oversize'])
+        const { url, close } = await listen({})
+        const real = globalThis.fetch
+        try {
+            const seed = await real(url + '/sync', {
+                method: 'POST',
+                body: JSON.stringify({ version: 1, tours: [b], deleted: {} }),
+            })
+            expect(seed.ok).toBe(true)
+            vi.stubGlobal('fetch', (_: string, init: RequestInit) => real(url + '/sync', init))
+            const synced = await syncWithServer({ version: 1, tours: [a, other], deleted: {} })
+            expect(synced).toMatchObject({ status: 'ok', message: expect.stringContaining('oversize') })
+            if (synced.status !== 'ok') throw Error('sync failed')
+            expect(synced.payload.tours).toContainEqual(a)
+            const server = await (await real(url)).json()
+            expect(server.tours).toEqual(expect.arrayContaining([b, other]))
+            expect(server.tours).toHaveLength(2)
+        } finally {
+            close()
+        }
+    })
 
     it('uploads many large tours in portions', async () => {
         const { sync, sent, received, close } = await recorded()

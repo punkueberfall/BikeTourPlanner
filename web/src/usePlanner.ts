@@ -90,9 +90,7 @@ export function trackToStroke(coords: Point3[]): Stroke {
 }
 
 function writeDraft(s: PlannerState) {
-    const { strokes, fidelity, ways, typeId, name, tourId, routing, error } = s
-    // while routing or after an error the route does not belong to the strokes
-    const route = routing || error ? null : s.route
+    const { strokes, fidelity, ways, typeId, name, tourId, route } = s
     try {
         const draft = JSON.stringify({ strokes, fidelity, ways, typeId, name, tourId, route })
         localStorage.setItem(privateKey('draft', s.owner), draft)
@@ -133,15 +131,19 @@ export function usePlanner() {
     )
 
     const compute = useCallback(
-        (delay = 0, fit = false) => {
+        (delay = 0, fit = false, patch?: Partial<PlannerState>) => {
             window.clearTimeout(timer.current)
             running.current?.abort()
-            const { strokes, fidelity, ways, typeId } = latest.current
+            const { strokes, fidelity, ways, typeId } = { ...latest.current, ...patch }
             const request = planSketch(strokes, fidelity, typeId, ways)
-            if (!request) return apply({ route: null, routing: false, error: '' }, true)
+            if (!request) {
+                running.current = undefined
+                return apply({ ...patch, route: null, routing: false, error: '', offline: false }, true)
+            }
             const controller = new AbortController()
             running.current = controller
-            apply({ routing: true, error: '' })
+            const writeNow = !!latest.current.route || patch?.strokes !== undefined
+            apply({ ...patch, route: null, routing: true, error: '' }, writeNow)
             timer.current = window.setTimeout(async () => {
                 try {
                     const route = await fetchRoute(request, controller.signal)
@@ -150,13 +152,11 @@ export function usePlanner() {
                 } catch (e) {
                     if (controller.signal.aborted) return
                     const known = e instanceof RoutingError
-                    // without a server the last route stays useful; a failed request makes it wrong
                     apply(
                         {
                             routing: false,
                             error: known ? e.message : 'Die Strecke konnte nicht berechnet werden.',
                             offline: known && e.offline,
-                            ...(known && e.offline ? {} : { route: null }),
                         },
                         true,
                     )
@@ -181,6 +181,7 @@ export function usePlanner() {
         if (draftTimer.current) scheduleDraft(true)
         window.clearTimeout(timer.current)
         running.current?.abort()
+        running.current = undefined
         latest.current = openDraft(epoch + 1)
         setState(latest.current)
         if (latest.current.strokes.length && !latest.current.route) compute(0, true)
@@ -217,8 +218,15 @@ export function usePlanner() {
     useEffect(() => {
         if (!state.offline) return
         let active = true
+        let checking = false
         const probe = window.setInterval(async () => {
-            if ((await serverReady()) && active) compute()
+            if (checking || latest.current.routing || !latest.current.offline) return
+            // A readiness check can outlive an edit and the edited plan's first request.
+            const attempt = running.current
+            checking = true
+            const ready = await serverReady()
+            checking = false
+            if (ready && active && attempt === running.current) compute()
         }, 5000)
         return () => {
             active = false
@@ -231,11 +239,12 @@ export function usePlanner() {
 
     const setStrokes = (strokes: Stroke[], extra?: Partial<Plan>) => {
         if (stale()) return
-        apply(
-            { strokes, ...extra, past: pushHistory(latest.current.past, snapshotOf(latest.current)), future: [] },
-            true,
-        )
-        compute()
+        compute(0, false, {
+            strokes,
+            ...extra,
+            past: pushHistory(latest.current.past, snapshotOf(latest.current)),
+            future: [],
+        })
     }
 
     /** Shows a finished route as is; it is only recalculated once the user edits it. */
@@ -243,6 +252,7 @@ export function usePlanner() {
         if (stale()) return
         window.clearTimeout(timer.current)
         running.current?.abort()
+        running.current = undefined
         apply(
             {
                 ...plan,
@@ -251,6 +261,7 @@ export function usePlanner() {
                 route,
                 routing: false,
                 error: '',
+                offline: false,
                 fit: latest.current.fit + 1,
             },
             true,
@@ -291,48 +302,37 @@ export function usePlanner() {
             const { past, future } = latest.current
             if (!past.length || stale()) return
             const prev = past[past.length - 1]
-            apply(
-                {
-                    strokes: prev.strokes,
-                    ...(prev.name !== undefined ? { name: prev.name } : {}),
-                    ...(prev.tourId !== undefined ? { tourId: prev.tourId } : {}),
-                    past: past.slice(0, -1),
-                    future: [snapshotOf(latest.current), ...future].slice(0, MAX_UNDO),
-                },
-                true,
-            )
-            compute()
+            compute(0, false, {
+                strokes: prev.strokes,
+                ...(prev.name !== undefined ? { name: prev.name } : {}),
+                ...(prev.tourId !== undefined ? { tourId: prev.tourId } : {}),
+                past: past.slice(0, -1),
+                future: [snapshotOf(latest.current), ...future].slice(0, MAX_UNDO),
+            })
         },
         redo: () => {
             const { past, future } = latest.current
             if (!future.length || stale()) return
             const next = future[0]
-            apply(
-                {
-                    strokes: next.strokes,
-                    ...(next.name !== undefined ? { name: next.name } : {}),
-                    ...(next.tourId !== undefined ? { tourId: next.tourId } : {}),
-                    past: pushHistory(past, snapshotOf(latest.current)),
-                    future: future.slice(1),
-                },
-                true,
-            )
-            compute()
+            compute(0, false, {
+                strokes: next.strokes,
+                ...(next.name !== undefined ? { name: next.name } : {}),
+                ...(next.tourId !== undefined ? { tourId: next.tourId } : {}),
+                past: pushHistory(past, snapshotOf(latest.current)),
+                future: future.slice(1),
+            })
         },
         setFidelity: (fidelity: number) => {
             if (stale()) return
-            apply({ fidelity })
-            compute(120)
+            compute(120, false, { fidelity })
         },
         setType: (typeId: string) => {
             if (stale()) return
-            apply({ typeId })
-            compute()
+            compute(0, false, { typeId })
         },
         setWays: (ways: WaysId) => {
             if (stale()) return
-            apply({ ways })
-            compute()
+            compute(0, false, { ways })
         },
         setName: (name: string) => {
             if (!stale()) apply({ name })
@@ -345,7 +345,7 @@ export function usePlanner() {
             if (!stale()) apply({ tourId: tour.id, name: tour.name }, true)
         },
         retry: () => {
-            if (!stale()) compute()
+            if (!stale() && latest.current.error && !latest.current.routing) compute()
         },
         showSuggestion: (route: Route) =>
             show({ strokes: [trackToStroke(route.coords)], fidelity: 90, name: '', tourId: null }, route),

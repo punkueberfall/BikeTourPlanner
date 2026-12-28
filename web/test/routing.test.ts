@@ -1,3 +1,6 @@
+import { rideTimes } from '../src/lib/profile'
+import { toGpx } from '../src/lib/gpx'
+import { walkingLabel } from '../src/lib/format'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { countTurns, fetchRoute, type Point3, type RouteRequest } from '../src/lib/routing'
 import { line } from './helpers'
@@ -149,4 +152,93 @@ describe('fetchRoute', () => {
 it('counts sharp corners but not a straight road', () => {
     expect(countTurns(line(Array(20).fill(0)))).toBe(0)
     expect(countTurns([A, B, DEAD_END])).toBe(1)
+})
+
+it('reports an unmapped mandatory turn even when fixed coordinates are copied', async () => {
+    const f = vi.fn().mockResolvedValue(failure(400, 'via1-position not mapped'))
+    vi.stubGlobal('fetch', f)
+    await expect(fetchRoute({ ...base, fixed: [[15.01, 47.005]] })).rejects.toThrow(/fester Zwischenpunkt/)
+    expect(f).toHaveBeenCalledTimes(1)
+    expect(sent(f).get('lonlats')).toContain('47.005000,m')
+})
+
+it('only thins optional samples, stops when none remain, and keeps mandatory turns after reindexing', async () => {
+    const f = vi
+        .fn()
+        .mockResolvedValueOnce(failure(400, 'via2-position not mapped'))
+        .mockResolvedValue(failure(400, 'no track found'))
+    vi.stubGlobal('fetch', f)
+    await expect(
+        fetchRoute({
+            ...base,
+            points: [
+                [15, 47],
+                [15.1, 47],
+                [15.2, 47],
+                [15.3, 47],
+                [15.4, 47],
+                [15.5, 47],
+            ],
+            fixed: [
+                [15.1, 47],
+                [15.3, 47],
+            ],
+        }),
+    ).rejects.toThrow(/Zwischenpunkt/)
+    expect(f).toHaveBeenCalledTimes(3)
+    expect(sent(f, 2).get('lonlats')).toBe(
+        '15.000000,47.000000|15.100000,47.000000,m|15.300000,47.000000,m|15.500000,47.000000',
+    )
+})
+
+it('keeps cycling exceptions distinct from pushing in the summary, time and GPX', async () => {
+    const f = vi
+        .fn()
+        .mockResolvedValue(
+            reply(
+                [A, B, C],
+                [200, 'highway=residential oneway=yes reversedirection=yes oneway:bicycle=no'],
+                [100, 'highway=residential oneway=yes reversedirection=yes foot=yes'],
+                [100, 'highway=residential bicycle=dismount'],
+                [200, 'highway=residential oneway=yes reversedirection=yes cycleway=opposite_lane'],
+                [100, 'highway=residential oneway=-1'],
+                [300, 'highway=residential oneway=yes'],
+            ),
+        )
+    vi.stubGlobal('fetch', f)
+    const route = await fetchRoute(base)
+    expect(route.walking).toEqual([
+        { from: 200, to: 400 },
+        { from: 600, to: 700 },
+    ])
+    expect(walkingLabel(route.walking!)).toBe('300 m schieben')
+    const profile = { step: 500, position: base.points, elevation: [0, 0, 0] }
+    const rider = { ftp: 200, weight: 75 }
+    const ride = rideTimes(profile, rider, 0.7, 0.006)
+    const mixed = rideTimes(profile, rider, 0.7, 0.006, undefined, route.walking)
+    expect(mixed[1]).toBeCloseTo(ride[1] * 0.6 + 180)
+    expect(mixed[2]).toBeCloseTo(ride[2] * 0.7 + 270)
+    expect(toGpx('Test', route.coords, route.walking)).toContain(
+        'Fahrrad schieben: 200–400 m ab Start, 600–700 m ab Start',
+    )
+})
+
+it.each([
+    [507, '', 'Speicherplatz'],
+    [400, 'datafile E5_N20.rd5 not found', 'keine Karte'],
+] as const)('reports infrastructure error %i without dropping points', async (code, body, reason) => {
+    const f = vi.fn().mockResolvedValue(failure(code, body))
+    vi.stubGlobal('fetch', f)
+    await expect(fetchRoute({ ...base, fixed: [base.points[1]] })).rejects.toThrow(reason)
+    expect(f).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+    ['oneway:bicycle=yes reversedirection=yes foot=yes', true],
+    ['oneway=yes reversedirection=yes cycleway:left=opposite_lane', false],
+    ['oneway=yes reversedirection=yes bicycle:backward=yes', false],
+    ['bicycle:forward=no foot=yes', true],
+] as const)('reads walking direction for %s', async (tags, push) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply([A, B, C], [1000, 'highway=residential ' + tags])))
+    expect((await fetchRoute(base)).walking).toEqual(push ? [{ from: 0, to: 1000 }] : undefined)
 })

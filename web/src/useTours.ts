@@ -10,12 +10,13 @@ import {
     accountKey,
     changeTours,
     editTour,
-    loadDeletedTours,
+    isTour,
     loadSyncUser,
+    loadTourSnapshot,
     loadTours,
     newId,
-    saveMergedDeletions,
     savePlanned,
+    TourDatabaseBlockedError,
     type Tour,
 } from './lib/store'
 import { addTours, type AddedCount } from './lib/sync'
@@ -29,6 +30,14 @@ function owns(target: AccountIdentity, owner = loadSyncUser(), account = account
 
 interface AccountTours extends AccountIdentity {
     list: Tour[]
+}
+
+class InvalidTour extends Error {}
+
+function validTour(tour: Tour): Tour {
+    const { name } = tour
+    if (!isTour(tour)) throw new InvalidTour(`„${name}“ enthält ungültige Tourdaten.`)
+    return tour
 }
 
 export function useTours({ settings, setSettings, notify }: Omit<SyncDeps, 'setTours'>) {
@@ -61,14 +70,18 @@ export function useTours({ settings, setSettings, notify }: Omit<SyncDeps, 'setT
                     setAccountTours(loaded, { owner, account })
                     runSync()
                 },
-                () => {
+                error => {
                     if (!active) return
                     if (loadSyncUser() !== owner || accountKey() !== account) {
                         load()
                         return
                     }
                     setAccountTours([], { owner, account })
-                    notify('Deine Touren lassen sich nicht lesen. Im privaten Modus sperrt der Browser den Speicher.')
+                    notify(
+                        error instanceof TourDatabaseBlockedError
+                            ? error.message
+                            : 'Deine Touren lassen sich nicht lesen. Im privaten Modus sperrt der Browser den Speicher.',
+                    )
                 },
             )
         }
@@ -119,25 +132,25 @@ export function useTours({ settings, setSettings, notify }: Omit<SyncDeps, 'setT
      */
     const change = async (
         target: AccountIdentity,
-        work: (stored: Tour[]) => Tour[],
+        work: Parameters<typeof changeTours>[0],
         failed = 'Speichern hat nicht geklappt. Der Speicher des Browsers ist voll oder gesperrt.',
-        /** what must only be written if the tours were */
-        committed?: (written: Tour[]) => Tour[] | Promise<Tour[]>,
+        refresh?: (written: Tour[]) => Promise<Tour[]>,
     ): Promise<boolean> => {
+        let written: Tour[]
         try {
-            const written = await changeTours(work, target.account)
-            const next = committed ? await committed(written) : written
-            // ask the browser not to evict the tours when storage runs low
-            navigator.storage?.persist?.()
-            const owner = loadSyncUser()
-            if (!mounted.current || !owns(target, owner)) return false
-            setAccountTours(next, { owner, account: target.account })
-            scheduleSync()
-            return true
-        } catch {
-            if (mounted.current && owns(target)) notify(failed)
+            written = await changeTours(work, target.account)
+        } catch (error) {
+            if (mounted.current && owns(target)) notify(error instanceof InvalidTour ? error.message : failed)
             return false
         }
+        const next = refresh ? await refresh(written) : written
+        // ask the browser not to evict the tours when storage runs low
+        void navigator.storage?.persist?.().catch(() => {})
+        const owner = loadSyncUser()
+        if (!mounted.current || !owns(target, owner)) return false
+        setAccountTours(next, { owner, account: target.account })
+        scheduleSync()
+        return true
     }
 
     const edit = async (id: string, patch: (tour: Tour) => Tour): Promise<boolean> => {
@@ -148,34 +161,23 @@ export function useTours({ settings, setSettings, notify }: Omit<SyncDeps, 'setT
             all.map(t => {
                 if (t.id !== id) return t
                 found = true
-                return editTour(t, patch(t))
+                return validTour(editTour(t, patch(t)))
             }),
         )
         if (stored && !found) notify('Diese Tour gibt es nicht mehr.')
         return stored && found
     }
 
-    const add = async (incoming: Tour[]): Promise<AddedCount | null> => {
+    const add = async (incoming: Tour[], restoring = false): Promise<AddedCount | null> => {
         const target = captureTarget()
         if (!target) return null
         let count: AddedCount | null = null
-        let commitDeletions = () => {}
-        const stored = await change(
-            target,
-            all => {
-                const before = loadDeletedTours(target.account)
-                const nextDeleted = { ...before }
-                const result = addTours(all, incoming, nextDeleted, new Date().toISOString())
-                count = result.count
-                commitDeletions = () => saveMergedDeletions(before, nextDeleted, target.account)
-                return result.tours
-            },
-            undefined,
-            written => {
-                commitDeletions()
-                return written
-            },
-        )
+        const stored = await change(target, (all, deleted) => {
+            if (!restoring) incoming.forEach(validTour)
+            const result = addTours(all, incoming, deleted, new Date().toISOString())
+            count = result.count
+            return result.tours
+        })
         return stored ? count : null
     }
 
@@ -183,37 +185,33 @@ export function useTours({ settings, setSettings, notify }: Omit<SyncDeps, 'setT
         const target = captureTarget()
         if (!target) return
         let removed: Tour[] = []
-        let before: Record<string, string> = {}
         let deletedAt = ''
         let confirmed = false
         const stored = await change(
             target,
-            all => {
+            (all, deleted) => {
                 removed = all.filter(t => t.id === id)
-                before = loadDeletedTours(target.account)
-                deletedAt = new Date().toISOString()
+                if (!removed.length) return all
+                const lastEdit = Date.parse(removed[0].updatedAt ?? removed[0].createdAt)
+                const now = Date.now()
+                deletedAt = new Date(lastEdit >= now ? lastEdit + 1 : now).toISOString()
+                if (deleted[id] > deletedAt) deletedAt = deleted[id]
+                deleted[id] = deletedAt
                 return all.filter(t => t.id !== id)
             },
             'Löschen hat nicht geklappt.',
-            // The first transaction has committed. Recheck under the same store's
-            // write lock so a restore that won the gap cannot be marked deleted.
-            () =>
-                changeTours(current => {
-                    if (
-                        removed.length &&
-                        !current.some(t => t.id === id) &&
-                        loadDeletedTours(target.account)[id] === before[id]
-                    ) {
-                        saveMergedDeletions(before, { ...before, [id]: deletedAt }, target.account)
-                        confirmed = true
-                    }
-                    return current
-                }, target.account),
+            async written => {
+                if (!removed.length) return written
+                // Another tab may already have restored the tour or deleted it again.
+                const latest = await loadTourSnapshot(target.account).catch(() => null)
+                confirmed = latest ? latest.deleted[id] === deletedAt && !latest.tours.some(t => t.id === id) : true
+                return latest?.tours ?? written
+            },
         )
         if (!stored || !confirmed) return
         const undo = () => {
             // the toast may outlive the account the tour was deleted from
-            if (owns(target)) add(removed)
+            if (owns(target)) add(removed, true)
             else notify('Das Konto wurde gewechselt, die Tour wurde nicht wiederhergestellt.')
         }
         notify(`„${name}“ gelöscht.`, { label: 'Rückgängig', run: undo })
@@ -242,6 +240,7 @@ export function useTours({ settings, setSettings, notify }: Omit<SyncDeps, 'setT
         let result = { tour, forked: false }
         const stored = await change(target, all => {
             const next = savePlanned(all, tourId, tour)
+            validTour(next.tour)
             result = next
             return next.tours
         })
@@ -252,8 +251,10 @@ export function useTours({ settings, setSettings, notify }: Omit<SyncDeps, 'setT
     const setPlaceNames = (id: string, placeNames: Record<string, string>) => {
         const target = captureTarget()
         if (!target) return Promise.resolve(false)
-        return change(target, all => all.map(t => (t.id === id ? { ...t, route: { ...t.route, placeNames } } : t)))
+        return change(target, all =>
+            all.map(t => (t.id === id ? validTour({ ...t, route: { ...t.route, placeNames } }) : t)),
+        )
     }
 
-    return { tours, sync, edit, add, remove, save, setPlaceNames }
+    return { tours, sync, edit, add: (incoming: Tour[]) => add(incoming), remove, save, setPlaceNames }
 }

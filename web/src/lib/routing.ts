@@ -4,8 +4,15 @@ import { rideType, type Costs, type RouteFacts } from './rideTypes'
 export type Point3 = [number, number, number]
 export type Point2 = [number, number]
 
+export interface Walk {
+    from: number
+    to: number
+}
+
 export interface Route {
     coords: Point3[]
+    /** Metres along the route where the bike must be pushed. */
+    walking?: Walk[]
     /** metres */
     distance: number
     ascend: number
@@ -90,11 +97,15 @@ const UNPAVED = new Set([
     'wood',
 ])
 
+function required(req: RouteRequest, p: Point2) {
+    return req.fixed?.some(f => f[0] === p[0] && f[1] === p[1])
+}
+
 function form(req: RouteRequest, points: Point2[]): string {
     const body = new URLSearchParams({
         lonlats: points
             // BRouter's "m" exempts a point from the correction below
-            .map(p => `${p[0].toFixed(6)},${p[1].toFixed(6)}${req.fixed?.includes(p) ? ',m' : ''}`)
+            .map(p => `${p[0].toFixed(6)},${p[1].toFixed(6)}${required(req, p) ? ',m' : ''}`)
             .join('|'),
         profile: 'ride',
         format: 'geojson',
@@ -138,6 +149,9 @@ function linkTimeout(
     }
 }
 
+/** Infrastructure failures cannot be repaired by removing route points. */
+class ServiceError extends RoutingError {}
+
 async function request(
     req: RouteRequest,
     points: Point2[],
@@ -176,7 +190,7 @@ async function request(
     // disk full guard from NAS on-demand tile pipeline
     if (response.status === 507) {
         guard.clear()
-        throw new RoutingError('Auf dem Server ist nicht genug Speicherplatz für eine neue Kartenkachel.', false)
+        throw new ServiceError('Auf dem Server ist nicht genug Speicherplatz für eine neue Kartenkachel.', false)
     }
     // the proxy answers 5xx when BRouter is down
     if (response.status >= 500) {
@@ -213,6 +227,7 @@ async function request(
         return parsed.features[0]
     } catch {
         // BRouter explains errors in plain text, sometimes with status 200
+        if (/datafile .* not found/i.test(text)) throw new ServiceError(translate(text), false)
         throw new RoutingError(translate(text), false, unreachable(text), TIMEOUT.test(text))
     }
 }
@@ -251,14 +266,26 @@ export async function fetchRoute(
                 !req.flexible ||
                 last < 2 ||
                 !(e instanceof RoutingError) ||
+                e instanceof ServiceError ||
                 e.offline ||
                 e.timeout ||
                 e.point === 0 ||
                 e.point === last
             )
                 throw e
-            // without a hint which point is to blame, every other one goes
-            points = points.filter((_, i) => (e.point === undefined ? i % 2 === 0 || i === last : i !== e.point))
+            if (e.point !== undefined && !points[e.point]) throw e
+            let optional = 0
+            const next = points.filter((p, i) => {
+                if (i === 0 || i === last || required(req, p)) return true
+                return e.point === undefined ? ++optional % 2 === 0 : i !== e.point
+            })
+            if (next.length === points.length)
+                throw new RoutingError(
+                    'Ein fester Zwischenpunkt ist nicht erreichbar. Bitte verschiebe ihn auf einen befahrbaren Weg.',
+                    false,
+                    e.point,
+                )
+            points = next
         }
     }
 }
@@ -275,12 +302,36 @@ function findStops(coords: Point3[], points: Point2[], cumulative: number[]): St
     })
 }
 
+/** Mirrors ride.brf. BRouter emits reversedirection for ways traversed backwards. */
+function mustPush(tags: Map<string, string>) {
+    const reversed = tags.get('reversedirection') === 'yes'
+    const one = tags.get('oneway') ?? ''
+    const direction = tags.get(reversed ? 'bicycle:backward' : 'bicycle:forward')
+    if (direction === 'no' || direction === 'use_sidepath') return true
+    if (direction !== 'yes' && direction !== 'designated') {
+        if (reversed && tags.get('oneway:bicycle') === 'yes') return true
+        const exception =
+            tags.get('oneway:bicycle') === 'no' ||
+            ['cycleway', 'cycleway:left', 'cycleway:right'].some(key =>
+                ['opposite', 'opposite_lane', 'opposite_track'].includes(tags.get(key) ?? ''),
+            )
+        if (!exception && (reversed ? ['1', 'true', 'yes'].includes(one) : one === '-1')) return true
+    }
+    const bicycle = tags.get('bicycle')
+    if (bicycle) return ['dismount', 'use_sidepath', 'private', 'no'].includes(bicycle)
+    const vehicle = tags.get('vehicle')
+    return vehicle
+        ? ['private', 'no'].includes(vehicle)
+        : ['private', 'no', 'permit', 'military'].includes(tags.get('access') ?? '') || tags.get('motorroad') === 'yes'
+}
+
 function toRoute(track: Track, stops?: Point2[]): Route {
     const coords = track.geometry.coordinates
     const distance = Number(track.properties['track-length'])
     const ascend = Number(track.properties['filtered ascend'])
     const surface: Record<string, number> = {}
     let [total, busy, main, network, cycleway] = [0, 0, 0, 0, 0]
+    const walking: Walk[] = []
     // one row per stretch of equal tags
     const [header, ...rows] = track.properties.messages
     const [lengthColumn, tagColumn] = [header.indexOf('Distance'), header.indexOf('WayTags')]
@@ -291,6 +342,11 @@ function toRoute(track: Track, stops?: Point2[]): Route {
         const kind = tags.get('surface') ?? ''
         const group = PAVED.has(kind) ? 'paved' : UNPAVED.has(kind) ? 'unpaved' : 'unknown'
         const isMain = ['trunk', 'primary', 'secondary', 'tertiary'].includes(highway)
+        if (mustPush(tags) && length > 0) {
+            const previous = walking.at(-1)
+            if (previous?.to === total) previous.to += length
+            else walking.push({ from: total, to: total + length })
+        }
         total += length
         surface[group] = (surface[group] ?? 0) + length
         if (isMain) main += length
@@ -309,6 +365,9 @@ function toRoute(track: Track, stops?: Point2[]): Route {
     const km = Math.max(0.1, distance / 1000)
     return {
         coords,
+        ...(walking.length && {
+            walking: walking.map(w => ({ from: (w.from / total) * distance, to: (w.to / total) * distance })),
+        }),
         ...(stops && {
             stops: findStops(
                 coords,

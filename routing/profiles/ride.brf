@@ -47,18 +47,30 @@ assign isunpaved =
 assign iscycleway = or highway=cycleway or bicycle_road=yes and bicycle=designated not ismain
 assign isroute = or route_bicycle_icn=yes or route_bicycle_ncn=yes or route_bicycle_rcn=yes route_bicycle_lcn=yes
 
-assign defaultaccess = not access=private|no
+assign defaultaccess = not access=private|no|permit|military
 assign bikeaccess =
   if bicycle= then ( if vehicle= then ( and defaultaccess not motorroad=yes ) else not vehicle=private|no )
   else not bicycle=private|no|dismount|use_sidepath
 assign footaccess =
-  if bicycle=dismount then true
+  if foot=no|private|use_sidepath|permit then false
   else if bicycle=no|private then false
   else if foot= then ( and defaultaccess not motorroad=yes ) else not foot=private|no
 
+assign opposite =
+  or cycleway=opposite|opposite_lane|opposite_track
+  or cycleway:left=opposite|opposite_lane|opposite_track cycleway:right=opposite|opposite_lane|opposite_track
 assign wrongway =
-  if reversedirection=yes then ( and ( or oneway=yes|true|1 junction=roundabout ) not ( or oneway:bicycle=no cycleway=opposite|opposite_lane|opposite_track ) )
-  else oneway=-1
+  if reversedirection=yes then (
+    if bicycle:backward=no|use_sidepath then true
+    else if bicycle:backward=yes|designated then false
+    else if oneway:bicycle=yes then true
+    else and ( or oneway=yes|true|1 junction=roundabout ) not ( or oneway:bicycle=no opposite )
+  )
+  else (
+    if bicycle:forward=no|use_sidepath then true
+    else if bicycle:forward=yes|designated then false
+    else and oneway=-1 not ( or oneway:bicycle=no opposite )
+  )
 
 assign base =
   if      highway=cycleway                      then 1
@@ -97,9 +109,10 @@ assign wish =
   multiply ( if isroute then 1 else noroute )
            estimate
 
-# Against a one-way street means pushing. Closing it would leave places one can enter but not leave, and no route at all.
+# A wrong-way link requires pushing and therefore pedestrian access.
 assign cost =
   if ( or ( equal base 10000 ) or highway=motorway|motorway_link and wrongway junction=roundabout ) then 10000
+  else if ( and wrongway not footaccess ) then 10000
   else if ( not or bikeaccess footaccess ) then 10000
   else min 500 multiply base multiply rough multiply wish multiply ( if bikeaccess then 1 else 6 ) ( if wrongway then 50 else 1 )
 
@@ -114,5 +127,5 @@ assign bikeaccess =
   if nodeaccessgranted=yes then true
   else if bicycle= then ( if vehicle= then defaultaccess else not vehicle=private|no )
   else not bicycle=private|no|dismount
-assign footaccess = or bikeaccess or bicycle=dismount ( if foot= then defaultaccess else not foot=private|no )
+assign footaccess = if foot= then defaultaccess else not foot=private|no
 assign initialcost = if bikeaccess then 0 else if footaccess then 100 else 1000000

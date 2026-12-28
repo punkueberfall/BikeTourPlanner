@@ -78,60 +78,143 @@ export function accountKey(user = loadSyncUser()): string {
     return !user || user === localStorage.getItem('first-sync-user') ? '' : `:${user}`
 }
 
-const ownName = (name: string, account?: string) => name + (account ?? accountKey())
-
+const TOUR_STORES = ['tours', 'deleted-tours']
+const DELETION_KEY = 'all'
 const opened = new Map<string, Promise<IDBDatabase>>()
-function database(account?: string): Promise<IDBDatabase> {
-    const name = ownName('bike-tour-planner', account)
-    let db = opened.get(name)
-    if (!db) {
-        db = new Promise((resolve, reject) => {
-            const request = indexedDB.open(name, 1)
-            request.onupgradeneeded = () => request.result.createObjectStore('tours', { keyPath: 'id' })
-            request.onsuccess = () => resolve(request.result)
-            request.onerror = () => {
-                opened.delete(name)
-                reject(request.error)
-            }
-        })
-        opened.set(name, db)
+
+export class TourDatabaseBlockedError extends Error {
+    constructor() {
+        super('Schließe andere Tabs mit dem Tourenplaner und lade diese Seite neu.')
     }
+}
+
+function database(account = accountKey()): Promise<IDBDatabase> {
+    const name = `bike-tour-planner${account}`
+    const existing = opened.get(name)
+    if (existing) return existing
+    const db = new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name, 2)
+        let blocked = false
+        let upgradeError: unknown
+        request.onupgradeneeded = event => {
+            const tx = request.transaction!
+            if (blocked) {
+                tx.abort()
+                return
+            }
+            try {
+                if (event.oldVersion === 0) request.result.createObjectStore('tours', { keyPath: 'id' })
+                const deleted = request.result.createObjectStore('deleted-tours')
+                const legacy = legacyDeletions(account)
+                if (Object.keys(legacy).length) deleted.put(legacy, DELETION_KEY)
+            } catch (error) {
+                upgradeError = error
+                tx.abort()
+            }
+        }
+        request.onblocked = () => {
+            blocked = true
+            reject(new TourDatabaseBlockedError())
+        }
+        request.onsuccess = () => {
+            const db = request.result
+            if (blocked) {
+                db.close()
+                return
+            }
+            db.onversionchange = () => {
+                db.close()
+                forget()
+            }
+            db.onclose = forget
+            resolve(db)
+        }
+        request.onerror = () => reject(upgradeError ?? request.error)
+    })
+    const forget = () => {
+        if (opened.get(name) === db) opened.delete(name)
+    }
+    opened.set(name, db)
+    void db.catch(forget)
     return db
 }
 
 const newestFirst = (tours: Tour[]) => tours.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 
-export async function loadTours(account?: string): Promise<Tour[]> {
-    const db = await database(account)
-    return new Promise((resolve, reject) => {
-        const request = db.transaction('tours').objectStore('tours').getAll()
-        request.onsuccess = () => resolve(newestFirst(request.result))
+const requestResult = <T>(request: IDBRequest<T>): Promise<T> =>
+    new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result)
         request.onerror = () => reject(request.error)
     })
+
+export async function loadTours(account?: string): Promise<Tour[]> {
+    const db = await database(account)
+    return newestFirst(await requestResult(db.transaction('tours').objectStore('tours').getAll()))
+}
+
+/** Reads the tours and their deletion markers from the same committed database state. */
+export async function loadTourSnapshot(account?: string): Promise<{ tours: Tour[]; deleted: Record<string, string> }> {
+    const db = await database(account)
+    const tx = db.transaction(TOUR_STORES)
+    const committed = new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve()
+        tx.onabort = () => reject(tx.error ?? new DOMException('Reading the tours was aborted.', 'AbortError'))
+    })
+    const [tours, deleted] = await Promise.all([
+        requestResult<Tour[]>(tx.objectStore('tours').getAll()),
+        requestResult<Record<string, string> | undefined>(tx.objectStore('deleted-tours').get(DELETION_KEY)),
+        committed,
+    ])
+    return { tours: newestFirst(tours), deleted: deleted ?? {} }
 }
 
 /**
- * Turns the stored tours into the list that `change` returns, in one transaction, so that another tab cannot write in
- * between. Resolves once it is committed, so a reported save is really on disk.
+ * Stores the list that `change` returns together with its edits to `deleted`. Resolves after both have been committed.
  */
-export async function changeTours(change: (stored: Tour[]) => Tour[], account?: string): Promise<Tour[]> {
+export async function changeTours(
+    change: (stored: Tour[], deleted: Record<string, string>) => Tour[],
+    account?: string,
+): Promise<Tour[]> {
     const db = await database(account)
     return new Promise((resolve, reject) => {
-        const tx = db.transaction('tours', 'readwrite')
+        const tx = db.transaction(TOUR_STORES, 'readwrite')
         const store = tx.objectStore('tours')
+        const markers = tx.objectStore('deleted-tours')
         const all: IDBRequest<Tour[]> = store.getAll()
+        const deleted: IDBRequest<Record<string, string> | undefined> = markers.get(DELETION_KEY)
         let next: Tour[] = []
-        all.onsuccess = () => {
-            const before = new Map(all.result.map(t => [t.id, t]))
-            next = change(all.result)
-            for (const t of next) {
-                if (before.get(t.id) !== t) store.put(t)
-                before.delete(t.id)
+        let failure: unknown
+        // The marker request follows getAll, so both results are ready while the transaction is active.
+        deleted.onsuccess = () => {
+            try {
+                const before = new Map(all.result.map(t => [t.id, t]))
+                const beforeDeleted = deleted.result ?? {}
+                const nextDeleted: Record<string, string> = Object.assign(Object.create(null), beforeDeleted)
+                next = change(all.result, nextDeleted)
+                for (const t of next) {
+                    if (before.get(t.id) !== t) store.put(t)
+                    before.delete(t.id)
+                }
+                for (const id of before.keys()) store.delete(id)
+                const entries = Object.entries(nextDeleted)
+                if (
+                    entries.length !== Object.keys(beforeDeleted).length ||
+                    entries.some(([id, at]) => beforeDeleted[id] !== at)
+                )
+                    markers.put(nextDeleted, DELETION_KEY)
+            } catch (error) {
+                failure = error
+                // A failed request may already have aborted the transaction.
+                try {
+                    tx.abort()
+                } catch {
+                    reject(failure)
+                }
             }
-            for (const id of before.keys()) store.delete(id)
         }
         tx.oncomplete = () => resolve(newestFirst(next))
-        tx.onerror = tx.onabort = () => reject(tx.error)
+        tx.onabort = () =>
+            reject(failure ?? tx.error ?? new DOMException('Saving the tours was aborted.', 'AbortError'))
     })
 }
 
@@ -172,54 +255,81 @@ export function editTour(before: Tour, after: Tour, now = new Date().toISOString
     return { ...after, updatedAt: now, ...(days.length ? { rideChanges } : {}) }
 }
 
-export const toBackup = (tours: Tour[]) => JSON.stringify({ app: 'bike-tour-planner', version: 1, tours })
+const BACKUP_VERSION = 1
+export const toBackup = (tours: Tour[]) => JSON.stringify({ app: 'bike-tour-planner', version: BACKUP_VERSION, tours })
 
 const WAYS_SET = new Set<string>(['any', 'quiet', 'side', 'bike', 'bikeonly'])
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isNonNeg = (v: unknown): v is number => isNumber(v) && v >= 0
-const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d-\d\d/.test(v)
+export const isDate = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /^\d{4}-\d\d-\d\d/.test(v)
+export const isSafeKey = (k: string) => k.length > 0 && k.length <= 160 && !FORBIDDEN_KEYS.has(k)
 const isLonLat = (p: unknown): p is Point2 =>
     Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90
 
+function isStringRecord(value: unknown, maxEntries: number, validValue: (value: unknown) => boolean): boolean {
+    if (!isRecord(value)) return false
+    const entries = Object.entries(value)
+    return entries.length <= maxEntries && entries.every(([key, value]) => isSafeKey(key) && validValue(value))
+}
+
+/** Keep these field constraints in step with isTour in nas/sync.mjs. */
 export function isTour(t: unknown): t is Tour {
     if (!isRecord(t)) return false
     if (
         typeof t.id !== 'string' ||
-        !t.id.length ||
+        !isSafeKey(t.id) ||
+        t.id.length > 128 ||
         typeof t.name !== 'string' ||
+        t.name.length > 200 ||
         !isDate(t.createdAt) ||
         (t.updatedAt !== undefined && !isDate(t.updatedAt)) ||
         typeof t.typeId !== 'string' ||
+        t.typeId.length > 40 ||
         !isNumber(t.fidelity) ||
         t.fidelity < 0 ||
         t.fidelity > 100
     )
         return false
     if (t.ways !== undefined && (typeof t.ways !== 'string' || !WAYS_SET.has(t.ways))) return false
-    if (!Array.isArray(t.rides) || !t.rides.every(isDate)) return false
+    if (!Array.isArray(t.rides) || t.rides.length > 2000 || !t.rides.every(isDate)) return false
+    if (t.rideChanges !== undefined && !isStringRecord(t.rideChanges, 4000, isDate)) return false
     if (
-        t.rideChanges !== undefined &&
-        (!isRecord(t.rideChanges) || !Object.entries(t.rideChanges).flat().every(isDate))
+        !Array.isArray(t.strokes) ||
+        t.strokes.length > 2000 ||
+        !t.strokes.every(s => Array.isArray(s) && s.length <= 50_000 && s.every(isLonLat))
     )
         return false
-    if (!Array.isArray(t.strokes) || !t.strokes.every(s => Array.isArray(s) && s.every(isLonLat))) return false
-    const route = t.route
-    if (!isRecord(route)) return false
-    if (!isNonNeg(route.distance) || !isNonNeg(route.ascend) || !isNonNeg(route.descend)) return false
-    if (!isRecord(route.surface)) return false
-    if (!Array.isArray(route.coords) || route.coords.length < 2) return false
-    if (!route.coords.every(c => isLonLat(c) && isNumber((c as unknown[])[2]))) return false
-    if (
-        route.placeNames !== undefined &&
-        (!isRecord(route.placeNames) || !Object.values(route.placeNames).every(v => typeof v === 'string'))
-    )
+    const r = t.route
+    if (!isRecord(r)) return false
+    const { distance } = r
+    if (!isNonNeg(distance) || !isNonNeg(r.ascend) || !isNonNeg(r.descend)) return false
+    if (!isRecord(r.surface) || Object.keys(r.surface).length > 20) return false
+    if (!Array.isArray(r.coords) || r.coords.length < 2 || r.coords.length > 200_000) return false
+    if (!r.coords.every(c => isLonLat(c) && isNumber((c as unknown[])[2]))) return false
+    if (r.placeNames !== undefined && !isStringRecord(r.placeNames, 500, v => typeof v === 'string' && v.length <= 160))
         return false
+    if (r.walking !== undefined) {
+        if (!Array.isArray(r.walking)) return false
+        let previousEnd = 0
+        for (const span of r.walking) {
+            if (!isRecord(span) || !isNonNeg(span.from) || !isNonNeg(span.to)) return false
+            if (span.from < previousEnd || span.from >= span.to || span.to > distance) return false
+            previousEnd = span.to
+        }
+    }
     return true
 }
 
 /** A stroke without points crashes the planner. Dropped rather than rejected: such tours may already be stored or synced. */
 export const dropEmptyStrokes = (strokes: Stroke[]) => strokes.filter(s => s.length)
+
+export function tourLabel(tour: unknown): string {
+    if (!isRecord(tour)) return ''
+    const label = typeof tour.name === 'string' && tour.name.trim() ? tour.name.trim() : tour.id
+    return typeof label === 'string' && label ? `„${label.slice(0, 80)}${label.length > 80 ? '…' : ''}“` : ''
+}
 
 export function parseBackup(json: string): Tour[] {
     let data: unknown
@@ -228,9 +338,18 @@ export function parseBackup(json: string): Tour[] {
     } catch {
         throw new Error('Die Datei ist kein gültiges Backup.')
     }
-    if (!isRecord(data) || data.app !== 'bike-tour-planner' || !Array.isArray(data.tours) || !data.tours.every(isTour))
+    if (!isRecord(data) || data.app !== 'bike-tour-planner' || !Array.isArray(data.tours))
         throw new Error('Die Datei ist kein gültiges Backup.')
-    return data.tours.map(t => ({ ...t, strokes: dropEmptyStrokes(t.strokes) }))
+    if (data.version !== BACKUP_VERSION) throw new Error('Diese Backup-Version wird nicht unterstützt.')
+    const tours: Tour[] = []
+    for (const [index, t] of data.tours.entries()) {
+        if (!isTour(t)) {
+            const label = tourLabel(t)
+            throw new Error(`Ungültige Tourdaten im Backup bei Eintrag ${index + 1}${label ? ` (${label})` : ''}.`)
+        }
+        tours.push({ ...t, strokes: dropEmptyStrokes(t.strokes) })
+    }
+    return tours
 }
 
 /** Theme and lookups belong to the device, FTP and weight to the account `owner`. */
@@ -293,36 +412,17 @@ export function saveViewport(viewport: Viewport, owner?: string) {
     }
 }
 
-/** `account`: an `accountKey()` taken earlier, for writes that finish after the account may have changed. */
-export function loadDeletedTours(account?: string): Record<string, string> {
+/** Import the legacy account's deletions as part of the one-time IndexedDB upgrade. */
+function legacyDeletions(account: string): Record<string, string> {
+    // If access itself fails, let the upgrade abort so the import can be retried.
+    const value = localStorage.getItem(`deleted-tours${account}`)
     try {
-        const raw: unknown = JSON.parse(localStorage.getItem('deleted-tours' + (account ?? accountKey())) ?? '{}')
+        const raw: unknown = JSON.parse(value ?? '{}')
         if (!isRecord(raw)) return {}
-        const out: Record<string, string> = {}
-        for (const [k, v] of Object.entries(raw)) if (isDate(v)) out[k] = v
-        return out
+        return Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string] => isDate(entry[1])))
     } catch {
         return {}
     }
-}
-
-export function saveDeletedTours(deleted: Record<string, string>, account?: string) {
-    try {
-        localStorage.setItem('deleted-tours' + (account ?? accountKey()), JSON.stringify(deleted))
-    } catch {
-        // private mode or full storage
-    }
-}
-
-/** Writes only deletion-note changes whose entry is still identical to `before`; concurrent edits stay intact. */
-export function saveMergedDeletions(before: Record<string, string>, merged: Record<string, string>, account: string) {
-    const current = loadDeletedTours(account)
-    for (const id of new Set([...Object.keys(before), ...Object.keys(merged)])) {
-        if (current[id] !== before[id]) continue
-        if (merged[id]) current[id] = merged[id]
-        else delete current[id]
-    }
-    saveDeletedTours(current, account)
 }
 
 export function loadSyncToken(): string {

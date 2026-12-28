@@ -36,6 +36,7 @@ function cleanStringRecord(obj, valueCheck, maxEntries) {
     return out
 }
 
+/** Keep these field constraints in step with isTour in web/src/lib/store.ts. */
 function isTour(t) {
     if (!isRecord(t)) return false
     if (
@@ -72,6 +73,15 @@ function isTour(t) {
         if (!isRecord(r.placeNames)) return false
         const clean = cleanStringRecord(r.placeNames, v => typeof v === 'string' && v.length <= 160, 500)
         if (!clean) return false
+    }
+    if (r.walking !== undefined) {
+        if (!Array.isArray(r.walking)) return false
+        let previousEnd = 0
+        for (const span of r.walking) {
+            if (!isRecord(span) || !isNonNeg(span.from) || !isNonNeg(span.to)) return false
+            if (span.from < previousEnd || span.from >= span.to || span.to > r.distance) return false
+            previousEnd = span.to
+        }
     }
     return true
 }
