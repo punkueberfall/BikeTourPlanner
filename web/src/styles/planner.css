@@ -243,6 +243,14 @@
     font-size: 14px;
     line-height: 1.4;
 }
+.ways-deviation {
+    color: light-dark(#8a5a00, #ffd466);
+    font-weight: 500;
+}
+.found .ways-deviation {
+    grid-column: 2;
+    font-size: 13px;
+}
 .chart .surface + h2 {
     margin-top: 32px;
 }

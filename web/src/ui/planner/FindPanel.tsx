@@ -1,6 +1,6 @@
 import { LocateFixed, MapPin, Search as SearchIcon, Wind } from 'lucide-react'
 import { compass, duration, hm, int, km, percent } from '../../lib/format'
-import type { RideType, WaysId } from '../../lib/rideTypes'
+import { formatDeviationShare, waysDeviation, type RideType, type WaysId } from '../../lib/rideTypes'
 import type { Point2 } from '../../lib/routing'
 import type { Range, Shape, Suggestion } from '../../lib/suggest'
 import { windCompass, type LiveWeather } from '../../lib/weather'
@@ -177,23 +177,34 @@ export function FindPanel({
             </div>
             {!!suggestions?.length && (
                 <ol className="found">
-                    {suggestions.map((s, i) => (
-                        <li key={s.heading}>
-                            <button aria-pressed={selected === i} onClick={() => onChoose(suggestions, i)}>
-                                <MiniProfile coords={s.route.coords} />
-                                <b>Richtung {compass(s.heading)}</b>
-                                <span>
-                                    {km(s.route.distance)}, {hm(s.route.ascend)},{' '}
-                                    {duration(suggestionMeta[i]?.seconds ?? 0)}
-                                </span>
-                                <span className="dim">
-                                    {[reason(s, type.id, ways), suggestionMeta[i]?.windNote]
-                                        .filter(Boolean)
-                                        .join(' · ')}
-                                </span>
-                            </button>
-                        </li>
-                    ))}
+                    {suggestions.map((s, i) => {
+                        const deviation = waysDeviation(ways, s.route.facts)
+                        return (
+                            <li key={s.heading}>
+                                <button aria-pressed={selected === i} onClick={() => onChoose(suggestions, i)}>
+                                    <MiniProfile coords={s.route.coords} />
+                                    <b>Richtung {compass(s.heading)}</b>
+                                    <span>
+                                        {km(s.route.distance)}, {hm(s.route.ascend)},{' '}
+                                        {duration(suggestionMeta[i]?.seconds ?? 0)}
+                                    </span>
+                                    <span className="dim">
+                                        {[reason(s, type.id, ways), suggestionMeta[i]?.windNote]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                    </span>
+                                    {deviation && (
+                                        <span className="ways-deviation">
+                                            Abweichung:{' '}
+                                            {deviation.kind === 'cycleway'
+                                                ? `${formatDeviationShare(deviation.share)} nicht Radweg`
+                                                : `${formatDeviationShare(deviation.share)} größere Straße`}
+                                        </span>
+                                    )}
+                                </button>
+                            </li>
+                        )
+                    })}
                 </ol>
             )}
         </section>

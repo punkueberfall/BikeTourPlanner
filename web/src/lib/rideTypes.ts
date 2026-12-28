@@ -1,3 +1,5 @@
+import { percent } from './format'
+
 /**
  * Cost factors of routing/profiles/ride.brf: 1 is neutral, 5 makes such a way count five times its length.
  * Above about 10 a waypoint in a forest makes BRouter search a huge area for nearly the same route.
@@ -57,38 +59,60 @@ export const AVOID_FLAT: Costs = { climb: 0, flat: 2 }
 
 export type WaysId = 'any' | 'quiet' | 'side' | 'bike' | 'bikeonly'
 
-/** Which ways the user wants to ride on, independent of the ride type. */
+/**
+ * Which ways the user prefers to ride on, independent of the ride type.
+ * All options apply finite BRouter cost multipliers (soft preferences), never hard exclusions:
+ * hard exclusions break routing whenever a start, target, or gap has no matching way.
+ */
 export interface Ways {
     id: WaysId
     name: string
+    /** False because routing uses finite penalties rather than strict exclusions. */
+    strict: false
+    /** Shown in the planner to clarify that deviations are possible. */
+    hint?: string
     costs: Costs
     /** added to the ranking of suggestions, lower is better */
     mismatch: (m: RouteFacts) => number
 }
 
+export interface WaysDeviation {
+    /** Share (0..1) of the route outside the preferred way class. */
+    share: number
+    kind: 'cycleway' | 'main'
+    /** User-facing German description of the fallback. */
+    message: string
+}
+
 export const WAYS: Ways[] = [
-    { id: 'any', name: 'Alle Straßen und Wege', costs: {}, mismatch: () => 0 },
+    { id: 'any', name: 'Alle Straßen und Wege', strict: false, costs: {}, mismatch: () => 0 },
     {
         id: 'quiet',
         name: 'Viel befahrene Straßen meiden',
+        strict: false,
         costs: { primary: 10, secondary: 5, traffic: 6 },
         mismatch: m => m.busy * 4,
     },
     {
         id: 'side',
-        name: 'Nur Nebenstraßen',
+        name: 'Nebenstraßen bevorzugt',
+        strict: false,
+        hint: 'Präferenz, keine Sperre: Wenn ein Ziel nur über größere Straßen erreichbar ist, weicht die Route dorthin aus.',
         costs: { primary: 20, secondary: 20, tertiary: 20 },
         mismatch: m => (m.main ?? 0) * 8,
     },
     {
         id: 'bike',
         name: 'So viel Radweg wie möglich',
+        strict: false,
         costs: { nocycleway: 7, primary: 2.5, secondary: 2.5, tertiary: 2.5 },
         mismatch: m => (1 - (m.cycleway ?? 0)) * 3,
     },
     {
         id: 'bikeonly',
-        name: 'Nur Radweg',
+        name: 'Möglichst nur Radweg',
+        strict: false,
+        hint: 'Präferenz, keine Sperre: Lücken im Radwegnetz werden möglichst über Nebenstraßen überbrückt.',
         // forbidding everything else finds no route at all: hardly any start lies on a cycleway
         costs: { nocycleway: 15, primary: 3, secondary: 3, tertiary: 3 },
         mismatch: m => (1 - (m.cycleway ?? 0)) * 8,
@@ -96,6 +120,32 @@ export const WAYS: Ways[] = [
 ]
 
 export const waysOf = (id: WaysId | undefined): Ways => WAYS.find(w => w.id === id) ?? WAYS[0]
+
+/** Formats a positive deviation share without rounding tiny values down to "0 %". */
+export const formatDeviationShare = (share: number): string => (share > 0 && share < 0.005 ? '< 1 %' : percent(share))
+
+/** Reports when a routed track leaves the preferred way class for `side` or `bikeonly`. */
+export function waysDeviation(ways: WaysId | undefined, facts: RouteFacts | null | undefined): WaysDeviation | null {
+    if (!facts) return null
+    if (ways === 'bikeonly' && facts.cycleway !== undefined && facts.cycleway < 1) {
+        const share = 1 - facts.cycleway
+        const shareText = formatDeviationShare(share)
+        return {
+            share,
+            kind: 'cycleway',
+            message: `Diese Route führt zu ${shareText} über andere Wege (Präferenz, keine harte Sperre).`,
+        }
+    }
+    if (ways === 'side' && facts.main !== undefined && facts.main > 0) {
+        const shareText = formatDeviationShare(facts.main)
+        return {
+            share: facts.main,
+            kind: 'main',
+            message: `Diese Route enthält ${shareText} größere Straßen (Präferenz, keine harte Sperre).`,
+        }
+    }
+    return null
+}
 
 const TOUR_LENGTH = { min: 10, max: 150, step: 5, initial: 50 }
 
