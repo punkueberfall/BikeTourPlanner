@@ -51,7 +51,8 @@ export function buildProfile(coords: Point3[], distance?: number): Profile {
     const cumulative = [0]
     for (let i = 1; i < coords.length; i++) cumulative.push(cumulative[i - 1] + metres(coords[i - 1], coords[i]))
     const total = cumulative[cumulative.length - 1]
-    const count = Math.max(2, Math.min(600, Math.ceil(total / 20)))
+    // analysis resolution, independent of the route length; the chart thins the samples itself
+    const count = Math.max(2, Math.ceil(total / 20))
     const spacing = total / (count - 1)
     const step = (distance ?? total) / (count - 1)
     const raw: number[] = []
@@ -67,7 +68,7 @@ export function buildProfile(coords: Point3[], distance?: number): Profile {
         position.push([mix(0), mix(1)])
     }
     // SRTM is noisy: average over about 100 m either side
-    const reach = Math.max(1, Math.min(5, Math.round(100 / step)))
+    const reach = Math.max(1, Math.round(100 / step))
     const elevation = raw.map((_, i) => {
         const window = raw.slice(Math.max(0, i - reach), i + reach + 1)
         return window.reduce((a, b) => a + b, 0) / window.length

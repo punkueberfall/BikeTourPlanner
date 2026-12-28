@@ -7,7 +7,7 @@ import RouteHero from '../src/ui/RouteHero'
 import SyncStatus from '../src/ui/SyncStatus'
 import Tours from '../src/ui/Tours'
 import { ExportButtons } from '../src/ui/bits'
-import { PointList } from '../src/ui/planner/Controls'
+import { PlaceSearch, PointList } from '../src/ui/planner/Controls'
 import { route, tour } from './helpers'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -40,6 +40,80 @@ afterEach(() => {
     act(() => root.unmount())
     host.remove()
     vi.unstubAllGlobals()
+})
+
+describe('place search', () => {
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    const debounce = () =>
+        act(() => {
+            vi.advanceTimersByTime(280)
+        })
+
+    function renderSearch() {
+        vi.useFakeTimers()
+        const onPick = vi.fn()
+        const replies: ((name: string) => void)[] = []
+        // Let even an aborted request finish, as if its response was already on the way.
+        vi.stubGlobal(
+            'fetch',
+            () =>
+                new Promise(resolve => {
+                    replies.push(name => {
+                        const features = [{ geometry: { coordinates: [15, 47] }, properties: { name } }]
+                        resolve({ ok: true, json: async () => ({ features }) })
+                    })
+                }),
+        )
+        act(() => root.render(<PlaceSearch bias={() => [15, 47]} onPick={onPick} />))
+        const input = host.querySelector('input[type="search"]') as HTMLInputElement
+        const type = (value: string) =>
+            act(() => {
+                const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+                set.call(input, value)
+                input.dispatchEvent(new Event('input', { bubbles: true }))
+            })
+        const enter = () =>
+            act(() => {
+                input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+            })
+        return { onPick, replies, type, enter }
+    }
+
+    it('removes old buttons and ignores Enter during debounce and while waiting', async () => {
+        const { type, enter, onPick, replies } = renderSearch()
+        type('Graz')
+        debounce()
+        await act(async () => replies[0]('Graz'))
+        expect(host.querySelector('.place-results button')?.textContent).toBe('Graz')
+
+        type('Wien')
+        expect.soft(host.querySelector('.place-results button')).toBeNull()
+        enter()
+        expect(onPick).not.toHaveBeenCalled()
+        debounce()
+        enter()
+        expect(onPick).not.toHaveBeenCalled()
+        await act(async () => replies[1]('Wien'))
+        enter()
+        expect(onPick).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'Wien' }))
+    })
+
+    it('keeps only the latest place selectable when responses arrive in reverse order', async () => {
+        const { type, onPick, replies } = renderSearch()
+        type('Graz')
+        debounce()
+        type('Wien')
+        debounce()
+        await act(async () => replies[1]('Wien'))
+        await act(async () => replies[0]('Graz'))
+        const buttons = host.querySelectorAll<HTMLButtonElement>('.place-results button')
+        expect(buttons).toHaveLength(1)
+        act(() => buttons[0].click())
+        expect(onPick).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'Wien' }))
+    })
 })
 
 describe('UI component flows', () => {
@@ -193,6 +267,53 @@ describe('UI component flows', () => {
         act(() => hitBtn.click())
         expect(onPosition).toHaveBeenCalled()
         expect(host.querySelector('.hero-warning-tip')?.textContent).toContain('Schnee am höchsten Punkt')
+    })
+
+    it('draws long routes with fewer points than it analyses', () => {
+        // about 150 km
+        const profile = buildProfile([
+            [15, 47, 400],
+            [17, 47, 900],
+        ])
+        act(() => {
+            root.render(
+                <RouteHero
+                    analysis={{ profile, climbs: [], times: profile.elevation.map((_, i) => i) }}
+                    typeId="huegelig"
+                    height={360}
+                    position={null}
+                    onPosition={vi.fn()}
+                />,
+            )
+        })
+        expect(profile.elevation.length).toBeGreaterThan(7000)
+        const points = host.querySelector('.hero-road')!.getAttribute('d')!.split('L')
+        expect(points.length).toBeLessThanOrEqual(601)
+    })
+
+    it('keeps climb markings on the road when their ends fall between drawn samples', () => {
+        // 7500 samples are drawn every 13th; the climb runs from sample 5 to the summit at 125
+        const elevation = Array.from({ length: 7500 }, (_, i) =>
+            i <= 125 ? 400 + Math.max(0, i - 5) : Math.max(400, 520 - (i - 125)),
+        )
+        const profile = { step: 20, elevation, position: elevation.map((): [number, number] => [15, 47]) }
+        const climbs = [{ from: 5, to: 125, gain: 120, length: 2400, grade: 5 }]
+        act(() => {
+            root.render(
+                <RouteHero
+                    analysis={{ profile, climbs, times: elevation.map((_, i) => i) }}
+                    typeId="huegelig"
+                    height={360}
+                    position={null}
+                    onPosition={vi.fn()}
+                />,
+            )
+        })
+        const road = host.querySelector('.hero-road')!.getAttribute('d')!
+        const climb = host.querySelector('.hero-climb')!.getAttribute('d')!.slice(1)
+        // both ends plus the regular samples 13, 26, ... 117
+        expect(climb.split('L')).toHaveLength(11)
+        expect(road).toContain(climb)
     })
 
     it('supports keyboard reordering in PointList', () => {
