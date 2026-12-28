@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExtern
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { km } from './lib/format'
 import { rideType } from './lib/rideTypes'
-import { onTilesDownloaded, serverReady, type Route } from './lib/routing'
+import { onTilesDownloaded, serverReady } from './lib/routing'
 import {
     changeTours,
     editTour,
@@ -14,7 +14,9 @@ import {
     loadSyncUser,
     loadTours,
     newId,
+    sameRoute,
     saveDeletedTours,
+    savePlanned,
     saveRiderUpdatedAt,
     saveSettings,
     saveSyncToken,
@@ -81,26 +83,6 @@ interface ToastItem {
     id: number
     text: string
     action?: { label: string; run: () => void }
-}
-
-function sameRoute(a: Route, b: Route): boolean {
-    if (a === b) return true
-    if (
-        Math.round(a.distance) !== Math.round(b.distance) ||
-        Math.round(a.ascend) !== Math.round(b.ascend) ||
-        a.coords.length !== b.coords.length
-    )
-        return false
-    const a0 = a.coords[0]
-    const b0 = b.coords[0]
-    const a1 = a.coords[a.coords.length - 1]
-    const b1 = b.coords[b.coords.length - 1]
-    return (
-        Math.abs(a0[0] - b0[0]) < 1e-5 &&
-        Math.abs(a0[1] - b0[1]) < 1e-5 &&
-        Math.abs(a1[0] - b1[0]) < 1e-5 &&
-        Math.abs(a1[1] - b1[1]) < 1e-5
-    )
 }
 
 export default function App() {
@@ -387,20 +369,18 @@ export default function App() {
             ways,
             route,
         }
-        let ridden = false
+        let result = { tour, forked: false }
         const stored = await change(all => {
-            const existing = all.find(t => t.id === tourId)
-            // a ridden tour is history: a changed route becomes a new tour, so the statistics stay true
-            ridden = !!existing?.rides.length && !sameRoute(existing.route, route)
-            if (!existing || ridden) return [...all, tour]
-            const { id, createdAt, rides, rideChanges } = existing
-            Object.assign(tour, { id, createdAt, rides }, rideChanges && { rideChanges })
-            return all.map(t => (t === existing ? tour : t))
+            const next = savePlanned(all, tourId, tour)
+            result = next
+            return next.tours
         })
         if (!stored) return
-        planner.saved(tour)
-        const text = ridden ? 'Als neue Tour gespeichert, die alte ist schon gefahren.' : `„${tour.name}“ gespeichert.`
-        notify(text, { label: 'Ansehen', run: () => (location.hash = `#/tour/${tour.id}`) })
+        planner.saved(result.tour)
+        const text = result.forked
+            ? 'Als neue Tour gespeichert, die alte ist schon gefahren.'
+            : `„${tour.name}“ gespeichert.`
+        notify(text, { label: 'Ansehen', run: () => (location.hash = `#/tour/${result.tour.id}`) })
     }
 
     // while the routing server is down, look for it so that planning continues by itself
