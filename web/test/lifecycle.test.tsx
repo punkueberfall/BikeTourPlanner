@@ -73,7 +73,7 @@ describe('account changes', () => {
     it('shows the tours of the new account and keeps those of the old one', async () => {
         localStorage.setItem('sync-user', 'anna')
         localStorage.setItem('first-sync-user', 'anna')
-        localStorage.setItem('rider-updated-at', '2026-05-01T00:00:00.000Z')
+        store.saveRiderUpdatedAt('2026-05-01T00:00:00.000Z')
         await changeTours(() => [tour({ id: 'annas' })])
         const fetch = syncServer('ben')
 
@@ -155,7 +155,7 @@ describe('recovery', () => {
             return new Response('', { status: 404 })
         })
         vi.stubGlobal('fetch', fetch)
-        localStorage.setItem('draft', JSON.stringify({ strokes: [[[15, 47]], [[15.1, 47]]] }))
+        localStorage.setItem(store.privateKey('draft'), JSON.stringify({ strokes: [[[15, 47]], [[15.1, 47]]] }))
 
         const planner = mount(usePlanner)
         await act(() => vi.advanceTimersByTimeAsync(100))
@@ -269,7 +269,7 @@ describe('late answers after unmount', () => {
 
     it('does not change the account', async () => {
         const { answer, fetch, notify } = await unmountWhileSyncing('late-owner')
-        localStorage.setItem('rider-updated-at', '2026-05-01T00:00:00.000Z')
+        store.saveRiderUpdatedAt('2026-05-01T00:00:00.000Z')
 
         answer.resolve(new Response('{}', { headers: { 'X-Sync-User': 'intruder' } }))
         await settle()
@@ -302,7 +302,7 @@ describe('late answers after unmount', () => {
             return answer.promise
         })
         vi.stubGlobal('fetch', fetch)
-        localStorage.setItem('draft', JSON.stringify({ strokes: [[[15, 47]], [[15.1, 47]]] }))
+        localStorage.setItem(store.privateKey('draft'), JSON.stringify({ strokes: [[[15, 47]], [[15.1, 47]]] }))
         mount(usePlanner)
         // the probe interval only starts once this `act` has rendered the offline state
         await act(() => vi.advanceTimersByTimeAsync(100))
@@ -340,7 +340,7 @@ describe('successful recovery', () => {
             return init?.method === 'POST' ? new Response(geojson) : new Response('', { status: 404 })
         })
         vi.stubGlobal('fetch', fetch)
-        localStorage.setItem('draft', JSON.stringify({ strokes: [[[15, 47]], [[15.1, 47]]] }))
+        localStorage.setItem(store.privateKey('draft'), JSON.stringify({ strokes: [[[15, 47]], [[15.1, 47]]] }))
         const planner = mount(usePlanner)
         await act(() => vi.advanceTimersByTimeAsync(100))
         expect(planner.current.state.offline).toBe(true)
@@ -563,7 +563,7 @@ describe('account changes during a write', () => {
 
         // another tab
         signIn('third-carl')
-        localStorage.setItem('rider-updated-at', now)
+        store.saveRiderUpdatedAt(now)
         answer.resolve(answerAs('third-ben'))
         await until(() => expect(app.current.tours?.map(t => t.id)).toEqual(['carls']))
         await settle()
@@ -588,8 +588,8 @@ describe('account changes between two syncs', () => {
 
     /** What another tab writes for its account. */
     function storeRider({ ftp, weight, updatedAt }: typeof bensRider) {
-        localStorage.setItem('settings', JSON.stringify({ ftp, weight }))
-        localStorage.setItem('rider-updated-at', updatedAt)
+        store.saveSettings({ ...loadSettings(), ftp, weight })
+        store.saveRiderUpdatedAt(updatedAt)
     }
 
     /** The app has synced for Anna and is idle when another tab switches to Ben, who has other rider values. */

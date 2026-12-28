@@ -38,16 +38,43 @@ export function loadSyncUser(): string {
 
 export function saveSyncUser(user: string) {
     try {
+        const previous = loadSyncUser()
+        const first = localStorage.getItem('first-sync-user') || previous || user
+        if (!localStorage.getItem('first-sync-user')) localStorage.setItem('first-sync-user', first)
         localStorage.setItem('sync-user', user)
-        if (!localStorage.getItem('first-sync-user')) localStorage.setItem('first-sync-user', user)
+        if (!user || user !== first) return
+        // Only this version's explicit guest namespace is eligible. A failed copy
+        // leaves its source available for retry, and a private value always wins.
+        for (const name of ['draft', 'viewport', 'rider', 'rider-updated-at']) {
+            const source = privateKey(name, '')
+            const target = privateKey(name, user)
+            const value = localStorage.getItem(source)
+            if (value === null || localStorage.getItem(target) !== null) continue
+            localStorage.setItem(target, value)
+            if (localStorage.getItem(source) === value) localStorage.removeItem(source)
+        }
     } catch {
         // private mode or full storage
     }
 }
 
+function readRecord(key: string): Record<string, unknown> {
+    try {
+        const raw: unknown = JSON.parse(localStorage.getItem(key) ?? '{}')
+        return isRecord(raw) ? raw : {}
+    } catch {
+        return {}
+    }
+}
+
+/** Never infer ownership of legacy global data from a timestamp or the active account.
+ * Use the owner of the displayed data for writes, even when another tab has switched accounts. */
+export function privateKey(name: string, owner = loadSyncUser()): string {
+    return owner ? `${name}:${owner}` : `guest:${name}`
+}
+
 /** Everyone who signs in on this browser has their own tours; the first account keeps the original names. */
-export function accountKey(): string {
-    const user = loadSyncUser()
+export function accountKey(user = loadSyncUser()): string {
     return !user || user === localStorage.getItem('first-sync-user') ? '' : `:${user}`
 }
 
@@ -206,7 +233,9 @@ export function parseBackup(json: string): Tour[] {
     return data.tours.map(t => ({ ...t, strokes: dropEmptyStrokes(t.strokes) }))
 }
 
+/** Theme and lookups belong to the device, FTP and weight to the account `owner`. */
 export interface Settings {
+    owner: string
     theme: 'auto' | 'light' | 'dark'
     ftp: number
     weight: number
@@ -214,23 +243,27 @@ export interface Settings {
     lookups: boolean
 }
 
-const DEFAULTS: Settings = { theme: 'auto', ftp: 200, weight: 75, lookups: true }
+const DEFAULTS: Settings = { owner: '', theme: 'auto', ftp: 200, weight: 75, lookups: true }
 
-export function loadSettings(): Settings {
+export function loadSettings(owner = loadSyncUser()): Settings {
     try {
-        const raw = JSON.parse(localStorage.getItem('settings') ?? '{}')
+        const rider = readRecord(privateKey('rider', owner))
+        const raw = readRecord(localStorage.getItem('device-settings') === null ? 'settings' : 'device-settings')
         const theme = raw.theme === 'light' || raw.theme === 'dark' || raw.theme === 'auto' ? raw.theme : DEFAULTS.theme
-        const ftp = isNumber(raw.ftp) && raw.ftp >= 80 && raw.ftp <= 500 ? raw.ftp : DEFAULTS.ftp
-        const weight = isNumber(raw.weight) && raw.weight >= 40 && raw.weight <= 160 ? raw.weight : DEFAULTS.weight
-        return { theme, ftp, weight, lookups: raw.lookups !== false }
+        const ftp = isNumber(rider.ftp) && rider.ftp >= 80 && rider.ftp <= 500 ? rider.ftp : DEFAULTS.ftp
+        const weight =
+            isNumber(rider.weight) && rider.weight >= 40 && rider.weight <= 160 ? rider.weight : DEFAULTS.weight
+        return { owner, theme, ftp, weight, lookups: raw.lookups !== false }
     } catch {
         return DEFAULTS
     }
 }
 
-export function saveSettings(settings: Settings) {
+export function saveSettings({ owner, theme, lookups, ftp, weight }: Settings) {
     try {
-        localStorage.setItem('settings', JSON.stringify(settings))
+        const riderKey = privateKey('rider', owner)
+        localStorage.setItem('device-settings', JSON.stringify({ theme, lookups }))
+        localStorage.setItem(riderKey, JSON.stringify({ ftp, weight }))
     } catch {
         // private mode or full storage: the settings still apply until the page is closed
     }
@@ -241,9 +274,9 @@ export interface Viewport {
     zoom: number
 }
 
-export function loadViewport(): Viewport | null {
+export function loadViewport(owner?: string): Viewport | null {
     try {
-        const raw: unknown = JSON.parse(localStorage.getItem('viewport') ?? 'null')
+        const raw: unknown = JSON.parse(localStorage.getItem(privateKey('viewport', owner)) ?? 'null')
         if (!isRecord(raw) || !isLonLat(raw.center) || !isNumber(raw.zoom) || raw.zoom < 1 || raw.zoom > 20) return null
         return { center: raw.center, zoom: raw.zoom }
     } catch {
@@ -251,10 +284,10 @@ export function loadViewport(): Viewport | null {
     }
 }
 
-export function saveViewport(viewport: Viewport) {
+export function saveViewport(viewport: Viewport, owner?: string) {
     if (!isLonLat(viewport.center) || !isNumber(viewport.zoom) || viewport.zoom < 1 || viewport.zoom > 20) return
     try {
-        localStorage.setItem('viewport', JSON.stringify(viewport))
+        localStorage.setItem(privateKey('viewport', owner), JSON.stringify(viewport))
     } catch {
         // private mode or full storage
     }
@@ -309,18 +342,18 @@ export function saveSyncToken(token: string) {
     }
 }
 
-export function loadRiderUpdatedAt(): string {
+export function loadRiderUpdatedAt(owner?: string): string {
     try {
-        const v = localStorage.getItem('rider-updated-at') ?? ''
+        const v = localStorage.getItem(privateKey('rider-updated-at', owner)) ?? ''
         return isDate(v) ? v : ''
     } catch {
         return ''
     }
 }
 
-export function saveRiderUpdatedAt(iso: string) {
+export function saveRiderUpdatedAt(iso: string, owner?: string) {
     try {
-        localStorage.setItem('rider-updated-at', iso)
+        localStorage.setItem(privateKey('rider-updated-at', owner), iso)
     } catch {
         // private mode or full storage
     }
