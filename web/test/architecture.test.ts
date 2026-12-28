@@ -42,6 +42,22 @@ describe('architecture boundaries', () => {
         }
     })
 
+    it('keeps lib independent of the app hooks and the UI independent of persistence hooks', () => {
+        for (const file of allFiles) {
+            const rel = relative(SRC, file).replace(/\\/g, '/')
+            const layer = rel.startsWith('lib/') ? /(^|\/)use[A-Z]\w*$/ : /(^|\/)(App|useTours|useSync|useToasts)$/
+            if (!rel.startsWith('lib/') && !rel.startsWith('ui/')) continue
+            for (const spec of importsOf(file)) expect(spec, `${rel} must not import ${spec}`).not.toMatch(layer)
+        }
+    })
+
+    it('leaves tour writes, sync and account changes out of App.tsx', () => {
+        const app = readFileSync(join(SRC, 'App.tsx'), 'utf8')
+        expect(app).not.toMatch(
+            /\b(changeTours|loadTours|saveDeletedTours|saveRiderUpdatedAt|saveSyncUser|syncWithServer|mergeSync)\b/,
+        )
+    })
+
     it('has zero circular imports across web/src', () => {
         const byPath = new Map<string, string[]>()
         const resolveLocal = (from: string, spec: string): string | null => {

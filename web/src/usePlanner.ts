@@ -1,7 +1,7 @@
 import simplify from '@turf/simplify'
 import { lineString } from '@turf/helpers'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchRoute, RoutingError, type Point2, type Point3, type Route } from './lib/routing'
+import { fetchRoute, RoutingError, serverReady, type Point2, type Point3, type Route } from './lib/routing'
 import {
     bendFreehandStrokes,
     isFreehand,
@@ -162,6 +162,19 @@ export function usePlanner() {
             running.current?.abort()
         }
     }, [compute])
+
+    // while the routing server is down, look for it so that planning continues by itself
+    useEffect(() => {
+        if (!state.offline) return
+        let active = true
+        const probe = window.setInterval(async () => {
+            if ((await serverReady()) && active) compute()
+        }, 5000)
+        return () => {
+            active = false
+            window.clearInterval(probe)
+        }
+    }, [state.offline, compute])
 
     const setStrokes = (strokes: Stroke[], extra?: Partial<Plan>) => {
         apply(
