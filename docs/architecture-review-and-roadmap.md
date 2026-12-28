@@ -1,5 +1,7 @@
 # BikeTourPlanner — Architecture Review & Cycling Roadmap
 
+> Historical review from 26 December 2026. For later fixes see [Changes since v1.3](ROADMAP.md#changes-since-v13). The [README](../README.md) describes the current setup and migration.
+
 > **Audit & Delivery Date:** 2026-12-26 · **Baseline Branch / Commit:** `main` (`6ecf09a`) · **CI:** syntax, format, lint, types, unit tests, build and Docker images on every pull request; live routing and headless Chrome weekly or by hand
 
 ---

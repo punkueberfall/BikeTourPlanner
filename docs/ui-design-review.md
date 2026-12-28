@@ -1,5 +1,7 @@
 # BikeTourPlanner — UI/UX Design Review
 
+> Historical review from 26 December 2026. For later fixes see [Changes since v1.3](ROADMAP.md#changes-since-v13). The [README](../README.md) describes the current setup and migration.
+
 > **Audit & Polish Date:** 2026-12-26 · **Reference Standards:** Vercel Web Interface Guidelines, Apple Human Interface Guidelines (Maps & Sheets), Material Design 3, Linear / Refactoring UI · **Design Rule:** Preserve BikeTourPlanner's signature teal/slate palette, Barlow Condensed numerals, and ridge-panorama identity — focus strictly on usability & ergonomics.
 
 ---

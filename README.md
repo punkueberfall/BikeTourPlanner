@@ -3,17 +3,30 @@
 [![CI](https://github.com/punkueberfall/BikeTourPlanner/actions/workflows/ci.yml/badge.svg)](https://github.com/punkueberfall/BikeTourPlanner/actions/workflows/ci.yml)
 [![Routing: BRouter 1.7](https://img.shields.io/badge/Routing-BRouter%201.7-1f6feb.svg)](routing/profiles/ride.brf)
 [![Frontend: TypeScript + React](https://img.shields.io/badge/Frontend-TypeScript%20%2B%20React-3178c6.svg)](web/package.json)
-[![Region: Worldwide (.rd5)](https://img.shields.io/badge/Region-Worldwide%20(.rd5)-2e7d32.svg)](#-quick-start--self-hosting)
+[![Region: Worldwide (.rd5)](https://img.shields.io/badge/Region-Worldwide%20(.rd5)-2e7d32.svg)](#quick-start--self-hosting)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
-[![Self-Hosted](https://img.shields.io/badge/Self--Hosted-Windows%20%7C%20Docker%20NAS-10b981.svg)](#-quick-start--self-hosting)
+[![Self-Hosted](https://img.shields.io/badge/Self--Hosted-Windows%20%7C%20Docker%20NAS-10b981.svg)](#quick-start--self-hosting)
 
 **Free, privacy-first, open-source self-hosted bike route planner** — draw a rough line and get a real cycling route, or set distance and climbing limits to discover routes in every direction, complete with an interactive elevation panorama, FTP-based climb times, tour history, yearly statistics, and an installable offline-ready PWA (German UI).
 
 > **Routing Engine:** `main` runs **BRouter 1.7.11** with worldwide 5×5° `.rd5` tiles (zero graph import, direct Portainer Git build). The earlier **GraphHopper 11** version (single-region Steiermark with street names in the point list) is archived at the [`archive/graphhopper-v1.0` tag](https://github.com/punkueberfall/BikeTourPlanner/tree/archive/graphhopper-v1.0).
 
-> **English summary below** · [Zur deutschen Anleitung springen](#-deutsch--funktionen--self-hosting) · [Roadmap & History](docs/ROADMAP.md) · [Architecture Review](docs/architecture-review-and-roadmap.md) · [Wiki](https://github.com/punkueberfall/BikeTourPlanner/wiki)
+> [Start on Windows or NAS](#quick-start--self-hosting) · [Zur deutschen Anleitung springen](#-deutsch--funktionen--self-hosting) · [Roadmap & History](docs/ROADMAP.md) · [Architecture Review](docs/architecture-review-and-roadmap.md) · [Wiki](https://github.com/punkueberfall/BikeTourPlanner/wiki)
 
 ---
+
+## Before you ride
+
+| Task | What to expect |
+| --- | --- |
+| Plan a route | Way preferences influence the route. Check the actual shares and any sections marked for walking. A mandatory turn is preserved on retry. |
+| Change a waypoint | Wait for the new calculation before exporting. A failed calculation cannot be used to export the previous line as the new route. |
+| Import a recording | In **Touren → GPX oder Backup laden**, each usable track segment becomes a tour. Route elements are used only if there are no usable track segments. A segment without a usable point timestamp adds no ride to your statistics. |
+| Keep a copy | **Touren → Backup** saves the current tour library as JSON, including ride history. Save unfinished plans separately as tours. GPX is for exchanging tracks. |
+| Use a shared device | Check the account in **Touren-Sync** before making changes. **Teilweise synchronisiert** means some data still needs attention. Open the status for details and keep a local backup. |
+| Limit external requests | See [Privacy](#privacy--datenschutz) for the automatic lookup switch and the separate requests made by the map, search and live wind. |
+
+[Changes through PR #104](docs/ROADMAP.md#changes-since-v13) · [NAS update checklist](#nas-update-checklist) · [Automated checks](.github/workflows/ci.yml)
 
 ## Screenshots
 
@@ -31,7 +44,7 @@
 
 ## Why BikeTourPlanner?
 
-- **100% Self-Hosted, Worldwide & Multi-User NAS Sync:** Runs locally on your PC or on your NAS via Portainer/Docker Compose — drop in any 5×5° BRouter `.rd5` tiles with zero graph import step (Europe ~3 GB, world ~9.4 GB). Tours are offline-first in browser IndexedDB (with JSON backup/restore) and automatically sync across desktop & phone via the NAS sync sidecar (`nas/sync.mjs`), which transfers only changed tours — with automatic per-user isolation behind **Cloudflare Zero Trust Access** (set `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`).
+- **Local routing and NAS sync** Runs locally on your PC or on your NAS via Portainer/Docker Compose — drop in any 5×5° BRouter `.rd5` tiles with zero graph import step. Tours are offline-first in browser IndexedDB (with JSON backup/restore) and automatically sync across desktop & phone via the NAS sync sidecar (`nas/sync.mjs`), which transfers only changed tours — with automatic per-user isolation behind **Cloudflare Zero Trust Access** (set `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`).
 - **Sketch-to-Route, Tap-to-Route, Route-Line Drag & Right-Click Pan:** Draw freehand with mouse, pen, or one finger (two fingers pan/zoom), or tap exact waypoints. Drag points to adjust, **drag the yellow route line directly on the map** to insert via points (or bend freehand routes), reorder waypoints via drag-and-drop (or keyboard arrows), pan comfortably with **right-click drag** (no accidental 3D tilt), tap again to remove, and tune a single **fidelity slider** between good roads and hugging your line.
 - **Smart & Wind-Optimized Route Discovery:** Generate **Loop**, **Out & Back**, or **One-Way** suggestions across 12 compass headings and round/narrow ellipse shapes, automatically length-corrected and ranked by distance, climbing, retraced overlap, ride-type fit, and optional **Live-Wind loop optimization** (*„Rückenwind heim“* — headwind outbound, tailwind home).
 - **7 Ride Types & 5 Way Preferences:** *Tour, Schnell, Hügelig, Gravel, Kriterium, Zeitfahren, Genuss* — each overrides cost factors on the single BRouter profile [`routing/profiles/ride.brf`](routing/profiles/ride.brf). Combine with way preferences (*avoid busy roads* using road class + BRouter traffic estimates, *side roads preferred*, *max cycleway*, *cycleways strongly preferred*) — finite cost multipliers rather than hard exclusions, with honest percentage and deviation reporting.
@@ -48,7 +61,7 @@
 
 ### Prerequisites (Local PC)
 
-- Windows, **Node 22.12+**, ~1 GB free disk plus `.rd5` map tiles, ~2 GB free RAM.
+- Windows, **Node 26** (same major as CI), ~1 GB free disk plus `.rd5` map tiles, ~2 GB free RAM.
 - No Docker, no admin rights, and no global JDK required on Windows — a portable Temurin JDK 21 lives in `routing/vendor/`.
 
 ### First-Time Setup (Downloads)
@@ -70,7 +83,7 @@ foreach ($tile in 'E10_N45', 'E15_N45') {
 }
 
 # 3. Frontend dependencies
-cd web; npm install; cd ..
+npm --prefix web ci
 ./Starten.cmd
 ```
 
@@ -99,7 +112,7 @@ npm run dev
 2. Repository URL: `https://github.com/punkueberfall/BikeTourPlanner`, reference `refs/heads/main`, compose path `nas/docker-compose.yml`.
 3. **Deploy the stack.** Available on port **`8788`**.
 
-On startup, the sync sidecar preloads the configured `TILES` (1.5 GB default covering Western/Central Europe + Taiwan) into the persistent `tiles` volume in the background — each region works as soon as its tile finishes downloading. When you plan a route in a region whose `.rd5` tile is not installed yet, the NAS pipeline (`nas/tiles.mjs`) **automatically downloads the missing 5×5° tile on demand** (streamed to a private temporary file and published atomically, deduplicated across parallel requests, with 24 h ocean-404 cache and a 500 MB free-disk guard) and retries BRouter transparently. Both paths use the same size, HTTP and content checks. Explicit `TILES` still load with `AUTO_DOWNLOAD_TILES=false`. The shared volume must support hard links. Update both services together via **Pull and redeploy** (tiles persist).
+On startup, the sync sidecar preloads the configured `TILES` (1.5 GB default covering Western/Central Europe + Taiwan) into the persistent `tiles` volume in the background — each region works as soon as its tile finishes downloading. When you plan a route in a region whose `.rd5` tile is not installed yet, the NAS pipeline (`nas/tiles.mjs`) **automatically downloads the missing 5×5° tile on demand** (streamed to a private temporary file and published atomically, deduplicated across parallel requests, with 24 h ocean-404 cache and a 500 MB free-disk guard) and retries BRouter transparently. Both paths use the same size, HTTP and content checks. Explicit `TILES` still load with `AUTO_DOWNLOAD_TILES=false`. The shared volume must support hard links. Keep the same stack and named volumes when updating.
 
 Without Portainer:
 
@@ -107,15 +120,36 @@ Without Portainer:
 docker compose -f nas/docker-compose.yml up -d --build
 ```
 
-> **Tip (HTTPS & Access Protection):** PWA installation and Geolocation require HTTPS (or `localhost`). Put your NAS behind a **Cloudflare Tunnel** pointing to `http://<nas>:8788` and protect the hostname with **Cloudflare Zero Trust Access** (free up to 50 users). The app has no built-in login; when an Access session expires, it redirects cleanly through `/brouter/login` while keeping your current draft.
+> **Tip (HTTPS & Access Protection):** PWA installation and Geolocation require HTTPS (or `localhost`). Put your NAS behind a **Cloudflare Tunnel** pointing to `http://<nas>:8788` and protect the hostname with **Cloudflare Zero Trust Access**. The app has no built-in login; when an Access session expires, it redirects cleanly through `/brouter/login` while keeping your current draft.
 
 ---
+
+### NAS update checklist
+
+1. Save unfinished plans as tours. Export **Backup** for each account, note FTP and weight, then close old tabs and installed app windows. Back up the NAS volume `tours` separately.
+2. In the existing Portainer stack, choose **Pull and redeploy**. Keep the environment and volumes. Rebuild `web`, `sync` and `routing` together. For a clean Git checkout on `main`, the equivalent commands from the repository root are given below.
+3. Check all three services, then open the app and confirm the account, saved tours and a short route. A healthy sync endpoint alone does not test BRouter or map coverage.
+
+```sh
+git pull --ff-only
+docker compose -f nas/docker-compose.yml up -d --build --wait
+docker compose -f nas/docker-compose.yml ps
+curl -fsS "http://localhost:${BIKETOUR_PORT:-8788}/api/health"
+```
+
+Use the published port if you changed it. Keep the same Compose project name so the stack reuses `tours` and `tiles`. See [account migration](#security--configuration--sicherheit--konfiguration) before opening the updated app.
 
 ## 🇩🇪 Deutsch — Funktionen & Self-Hosting
 
 Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbst-Hosten** — auf `main` mit lokalem **BRouter 1.7.11** für beliebige Regionen weltweit ohne Karten-Import, Freihand-Skizzenrouting, automatischer Routensuche nach Distanz & Höhenmetern, interaktivem Höhenpanorama, FTP-Fahrzeitmodell und installierbarer PWA. *(Die frühere GraphHopper-11-Version ist unverändert im Tag [`archive/graphhopper-v1.0`](https://github.com/punkueberfall/BikeTourPlanner/tree/archive/graphhopper-v1.0) archiviert.)*
 
 > **Self-Host First:** Routing läuft komplett auf deinem PC oder NAS (Portainer/Docker Compose), gespeicherte Touren liegen lokal in der Browser-IndexedDB (inkl. JSON-Backup). Ohne Routing-Server funktionieren gespeicherte Touren, Höhenprofile, Statistik und GPX-Export weiterhin offline.
+
+### NAS aktualisieren und Daten sichern
+
+Vor dem Update offene Entwürfe als Tour speichern, unter **Touren → Backup** je Konto eine JSON-Datei sichern und FTP sowie Gewicht notieren. Alte Tabs und App-Fenster schließen. In Portainer beim bestehenden Stack **Pull and redeploy** wählen. Alle drei Dienste gemeinsam aktualisieren und die Volumes `tours` und `tiles` behalten. Danach Konto, Touren und eine kurze Route prüfen.
+
+Beim ersten Öffnen aktualisiert die App die lokale Datenbank pro Konto auf Version 2. Blockiert ein alter Tab das Update, diesen schließen und neu laden. Alte Entwürfe, Kartenausschnitte und Fahrerwerte ohne eindeutige Kontozuordnung bleiben lokal erhalten, werden aber weder angezeigt noch hochgeladen. Die JSON-Datei enthält die gespeicherten Touren samt Fahrten. Über **GPX oder Backup laden** kannst du sie wieder einlesen.
 
 ### Highlights
 
@@ -131,6 +165,8 @@ Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbs
 - **GPX und Schiebestrecken:** Jedes nutzbare Tracksegment wird eine eigene Tour. Lücken zählen weder zur Strecke noch zu den Höhenmetern. Für Schiebestrecken rechnet der Planer mit 4 km/h. Im GPX stehen die Abschnitte in der Trackbeschreibung als Meter ab Start. Manche Geräte blenden diese Beschreibung aus.
 
 ### Tests & Checks lokal ausführen
+
+Die [CI](.github/workflows/ci.yml) prüft den Web-Build und startet zusätzlich den NAS-Stack. Der separate [E2E-Workflow](.github/workflows/e2e.yml) läuft montags oder manuell. Er prüft die Zugangsregeln des Routingprofils, Live-Routing und Chrome. Für die lokalen Live-Tests muss BRouter mit `E15_N45` laufen. Für den Browsercheck zusätzlich nach dem Build in einem zweiten Terminal in `web` die Vorschau mit `npm run preview` starten. Bei Verwendung von `Starten.cmd` vor dem Browsercheck `$env:APP_URL = "http://localhost:3001"` setzen.
 
 ```powershell
 cd web
@@ -156,7 +192,8 @@ docs/           Screenshots, Roadmap, Architecture Review & UI Design Review
 Starten.cmd     1-click Windows launcher (start.ps1)
 ```
 
-- **Sketch-to-Route (`web/src/lib/sketch.ts` & `routing.ts`):** Freehand strokes are simplified and sampled into waypoints whose density is controlled by the fidelity slider (`6 km` down to `1.3 km` spacing). BRouter prunes dead-end detours (`correctMisplacedViaPoints=1`), except at points where the drawn line itself turns back, and `fetchRoute()` strips unreachable/island interior waypoints automatically.
+- **Application lifecycle** — `App.tsx` connects `usePlanner` (routing and recovery), `useTours` (library changes), `useSync` (account and server coordination) and `useToasts` (notifications). The local store commits tour changes and deletion markers in one IndexedDB transaction.
+- **Sketch-to-Route (`web/src/lib/sketch.ts` & `routing.ts`):** Freehand strokes are simplified and sampled into waypoints whose density is controlled by the fidelity slider (`6 km` down to `1.3 km` spacing). BRouter prunes dead-end detours (`correctMisplacedViaPoints=1`), except at points where the drawn line itself turns back, and retries may drop optional points while keeping mandatory turns.
 - **Single Tunable Profile (`routing/profiles/ride.brf`):** Every request overrides cost multipliers via `profile:<name>=<value>` (`Costs` in `rideTypes.ts`) without requiring multiple `.brf` profiles.
 - **Route Discovery (`web/src/lib/suggest.ts`):** Probes 12 compass headings (and two ellipse widths for loops), iteratively adjusts air-line size toward target distance (dropping directions that loop around lakes at `> 2×` target), and ranks candidates by length/climbing fit, retraced-road share, and ride-type/way mismatch with ≥ 45° directional diversity.
 - **Physics & Elevation (`web/src/lib/profile.ts`):** Resamples coordinates onto the router's distance, smooths elevation noise over ~100 m, detects climbs, and solves power balance (gravity + rolling resistance + aerodynamic drag, still air, no breaks) per segment.
@@ -202,12 +239,12 @@ Ist der Haken aus, werden keine Ortsnamen, Sperren, Baustellen oder Schneelagen 
 
 **Before upgrading a shared browser**, save any unfinished plan as a tour and note your FTP and weight. Older drafts, map views and rider values without an owner stay in browser storage but are no longer displayed or uploaded. This also applies to standalone installations. New guest data follows the first account to sign in. Theme and automatic lookup preferences remain device-wide.
 
-BikeTourPlanner has **no built-in login** — it is designed for `localhost`, a private LAN, or behind **Cloudflare Zero Trust Access**. `nas/nginx.conf` enforces a strict `Content-Security-Policy` (`script-src 'self'`), `Cross-Origin-Opener-Policy`, `X-Frame-Options: DENY`, and exposes only `location = /brouter` + `/api/`; all NAS containers run hardened (`no-new-privileges`, `cap_drop: ALL`, non-root `routing` & `sync`, `read_only: true` + `tmpfs` on all 3 services), `nas/Dockerfile` pins all base images by multi-arch SHA-256 digest and verifies BRouter with `sha256sum`, and `.github/dependabot.yml` tracks updates for `npm`, `docker`, and `github-actions`. Set `CF_ACCESS_TEAM_DOMAIN` + `CF_ACCESS_AUD` for cryptographic RS256 JWT verification of `Cf-Access-Jwt-Assertion`.
+BikeTourPlanner has **no built-in login** — it is designed for `localhost`, a private LAN, or behind **Cloudflare Zero Trust Access**. `nas/nginx.conf` enforces a strict `Content-Security-Policy` (`script-src 'self'`), `Cross-Origin-Opener-Policy`, `X-Frame-Options: DENY`, and serves the app alongside `/brouter`, `/brouter/login` and `/api/`; all NAS containers run hardened (`no-new-privileges`, `cap_drop: ALL`, non-root `routing` & `sync`, `read_only: true` + `tmpfs` on all 3 services), `nas/Dockerfile` pins all base images by multi-arch SHA-256 digest and verifies BRouter with `sha256sum`, and `.github/dependabot.yml` tracks updates for `npm`, `docker`, and `github-actions`. Set `CF_ACCESS_TEAM_DOMAIN` + `CF_ACCESS_AUD` for cryptographic RS256 JWT verification of `Cf-Access-Jwt-Assertion`.
 
 | Variable | Default | Purpose / Wirkung |
 | --- | --- | --- |
 | `TILES` | Western/Central EU + Taiwan | Space-separated 5×5° BRouter `.rd5` tile names auto-downloaded on NAS startup. |
-| `AUTO_DOWNLOAD_TILES` | `true` | Automatically download missing `.rd5` tiles on demand when routing in a new region on NAS (validated against HTML/corrupt responses & capped at 450 MB). |
+| `AUTO_DOWNLOAD_TILES` | `true` | Automatically download missing `.rd5` tiles on demand when routing in a new region on NAS (HTTP, size and content checks, capped at 450 MiB). |
 | `MIN_FREE_DISK_MB` | `500` | Minimum free disk space required on the `tiles` volume before auto-downloading a new `.rd5` tile. |
 | `MAX_SECONDS` | `20` | Per-route BRouter time limit in seconds on the NAS (`routing/serve.ps1` uses `8 s` locally). |
 | `SYNC_TOKEN` | *(empty)* | Optional bearer token for `nas/sync.mjs` (`/api/tours/*`, `/api/closures`, `/api/osm-closures`) if not behind Cloudflare Access. |
@@ -215,7 +252,7 @@ BikeTourPlanner has **no built-in login** — it is designed for `localhost`, a 
 | `CF_ACCESS_TEAM_DOMAIN` | *(empty)* | Recommended behind Cloudflare Access: team domain (e.g. `myteam.cloudflareaccess.com`) for cryptographic RS256 JWKS verification of `Cf-Access-Jwt-Assertion`. The sync server refuses to start when only one of the two is set. |
 | `CF_ACCESS_AUD` | *(empty)* | Recommended together with `CF_ACCESS_TEAM_DOMAIN`: Cloudflare Access Application Audience (`AUD`) tag. |
 | `TRUST_CF_HEADERS` | *(empty)* | Only matters without the two settings above. Empty: requests with a `Cf-Access-Authenticated-User-Email` header are refused, because anybody who reaches port `8788` can forge it. `false`: the header is ignored and all users share one store. `true`: the header is believed. |
-| `TOMTOM_API_KEY` | *(empty)* | Optional free TomTom key (2,500 req/day, same as Ortinga Drive) for live European pass & road closures (`GET /api/closures`, 10-min cache). |
+| `TOMTOM_API_KEY` | *(empty)* | Optional TomTom key for live European pass & road closures (`GET /api/closures`, 10-min cache). |
 | `BIKETOUR_PORT` | `8788` | Host HTTP port exposed by `biketourplanner-brouter-web` (nginx). |
 | `BROUTER_HEAP` | `2g` | Local `routing/serve.ps1` JVM heap size (`-Xmx`). |
 | `BROUTER_URL` | `http://localhost:17777` | BRouter upstream target for Vite dev/preview `/brouter` proxy and `test:live`. |

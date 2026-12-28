@@ -4,6 +4,20 @@
 
 ---
 
+## Changes since v1.3
+
+**28 December 2026 · through [PR #104](https://github.com/punkueberfall/BikeTourPlanner/pull/104)**
+
+| Area | Delivered behaviour | Pull requests |
+| --- | --- | --- |
+| Planning | Search results clear when the query changes. Waypoint focus follows keyboard moves. Way preferences explain possible deviations. Climb detection is independent of chart resolution. | [#94](https://github.com/punkueberfall/BikeTourPlanner/pull/94), [#97](https://github.com/punkueberfall/BikeTourPlanner/pull/97), [#99](https://github.com/punkueberfall/BikeTourPlanner/pull/99), [#101](https://github.com/punkueberfall/BikeTourPlanner/pull/101) |
+| Routing | Retries preserve mandatory turns. Recovery stays with the current plan. Warnings follow the active route. Exports wait for current geometry. Walking sections use 4 km/h and appear in GPX descriptions. | [#104](https://github.com/punkueberfall/BikeTourPlanner/pull/104) |
+| Library | GPX track breaks stay separate. Undated plans do not inflate ride totals. Changes in geometry or elevation preserve ridden tours. Invalid backup data is rejected before use. | [#92](https://github.com/punkueberfall/BikeTourPlanner/pull/92), [#95](https://github.com/punkueberfall/BikeTourPlanner/pull/95), [#96](https://github.com/punkueberfall/BikeTourPlanner/pull/96), [#104](https://github.com/punkueberfall/BikeTourPlanner/pull/104) |
+| Accounts | Dedicated hooks coordinate tours, sync and notifications. Drafts, map views and rider settings follow account ownership. Tour writes and deletion markers commit together. | [#102](https://github.com/punkueberfall/BikeTourPlanner/pull/102), [#103](https://github.com/punkueberfall/BikeTourPlanner/pull/103), [#104](https://github.com/punkueberfall/BikeTourPlanner/pull/104) |
+| Hosting and privacy | Automatic external lookups have a device setting. Startup and on-demand tile downloads share validation and support retries after storage errors. | [#93](https://github.com/punkueberfall/BikeTourPlanner/pull/93), [#98](https://github.com/punkueberfall/BikeTourPlanner/pull/98), [#100](https://github.com/punkueberfall/BikeTourPlanner/pull/100) |
+
+Read the [NAS update checklist](../README.md#nas-update-checklist) before upgrading an existing installation. This section tracks merged changes without assigning a new release number.
+
 ## Release History (Retrospective)
 
 ### v1.0 — Public Open-Source Foundation (tag `archive/graphhopper-v1.0`, 2026-12-26)
