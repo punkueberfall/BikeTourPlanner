@@ -32,6 +32,27 @@ describe('findClimbs', () => {
     })
 })
 
+describe('analysis resolution', () => {
+    // 60 m over 500 m, starting at km 2; line() has one point per 100 m
+    const climbIn = (km: number) => {
+        const e = [...Array(21).fill(400), ...ramp(400, 460, 5), ...Array(km * 10 - 25).fill(460)]
+        const profile = buildProfile(line(e))
+        const climbs = findClimbs(profile)
+        expect(climbs).toHaveLength(1)
+        const [{ from, to, gain }] = climbs
+        return { gain, start: from * profile.step, end: to * profile.step }
+    }
+    it('finds the same climb in 5, 60 and 150 km tracks', () => {
+        const short = climbIn(5)
+        expect(short.gain).toBeGreaterThan(55)
+        for (const long of [climbIn(60), climbIn(150)]) {
+            expect(Math.abs(long.gain - short.gain)).toBeLessThan(2)
+            expect(Math.abs(long.start - short.start)).toBeLessThan(50)
+            expect(Math.abs(long.end - short.end)).toBeLessThan(50)
+        }
+    })
+})
+
 describe('riding time', () => {
     const rider = { ftp: 230, weight: 75 }
     it('gives plausible speeds', () => {

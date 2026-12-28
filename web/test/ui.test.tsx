@@ -269,6 +269,53 @@ describe('UI component flows', () => {
         expect(host.querySelector('.hero-warning-tip')?.textContent).toContain('Schnee am höchsten Punkt')
     })
 
+    it('draws long routes with fewer points than it analyses', () => {
+        // about 150 km
+        const profile = buildProfile([
+            [15, 47, 400],
+            [17, 47, 900],
+        ])
+        act(() => {
+            root.render(
+                <RouteHero
+                    analysis={{ profile, climbs: [], times: profile.elevation.map((_, i) => i) }}
+                    typeId="huegelig"
+                    height={360}
+                    position={null}
+                    onPosition={vi.fn()}
+                />,
+            )
+        })
+        expect(profile.elevation.length).toBeGreaterThan(7000)
+        const points = host.querySelector('.hero-road')!.getAttribute('d')!.split('L')
+        expect(points.length).toBeLessThanOrEqual(601)
+    })
+
+    it('keeps climb markings on the road when their ends fall between drawn samples', () => {
+        // 7500 samples are drawn every 13th; the climb runs from sample 5 to the summit at 125
+        const elevation = Array.from({ length: 7500 }, (_, i) =>
+            i <= 125 ? 400 + Math.max(0, i - 5) : Math.max(400, 520 - (i - 125)),
+        )
+        const profile = { step: 20, elevation, position: elevation.map((): [number, number] => [15, 47]) }
+        const climbs = [{ from: 5, to: 125, gain: 120, length: 2400, grade: 5 }]
+        act(() => {
+            root.render(
+                <RouteHero
+                    analysis={{ profile, climbs, times: elevation.map((_, i) => i) }}
+                    typeId="huegelig"
+                    height={360}
+                    position={null}
+                    onPosition={vi.fn()}
+                />,
+            )
+        })
+        const road = host.querySelector('.hero-road')!.getAttribute('d')!
+        const climb = host.querySelector('.hero-climb')!.getAttribute('d')!.slice(1)
+        // both ends plus the regular samples 13, 26, ... 117
+        expect(climb.split('L')).toHaveLength(11)
+        expect(road).toContain(climb)
+    })
+
     it('supports keyboard reordering in PointList', () => {
         const onReorder = vi.fn()
         act(() => {
