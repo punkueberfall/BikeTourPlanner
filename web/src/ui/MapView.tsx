@@ -168,6 +168,7 @@ export default function MapView(props: Props) {
                 center: saved?.center ?? GRAZ,
                 zoom: saved?.zoom ?? 11.5,
                 maxPitch: 75,
+                touchPitch: false,
                 attributionControl: { compact: true },
             })
         } catch {
@@ -175,8 +176,9 @@ export default function MapView(props: Props) {
             return
         }
         map.current = m
-        // Right-click drags pan the map instead of tilting/rotating into 3D (use the 3D button for terrain pitch)
+        // Keep two-finger pan and pinch zoom. The 3D button controls terrain pitch.
         m.dragRotate.disable()
+        m.touchZoomRotate.disableRotation()
         m.addControl(new NavigationControl({ visualizePitch: true }), 'top-right')
         m.addControl(new GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), 'top-right')
         m.addControl(new ScaleControl(), 'bottom-right')
