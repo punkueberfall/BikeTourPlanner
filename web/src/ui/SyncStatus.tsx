@@ -18,6 +18,7 @@ interface Props {
 }
 
 export default function SyncStatus({ status, token, onToken, onSync }: Props) {
+    const [guests, setGuests] = useState(false)
     const [open, setOpen] = useState(false)
     const [editToken, setEditToken] = useState(false)
     const [draftToken, setDraftToken] = useState(token)
@@ -30,6 +31,10 @@ export default function SyncStatus({ status, token, onToken, onSync }: Props) {
 
     useEffect(() => {
         if (!open) return
+        const controller = new AbortController()
+        fetch('/api/invites', { signal: controller.signal, redirect: 'error' })
+            .then(r => setGuests(r.status === 204))
+            .catch(() => {})
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'Escape') setOpen(false)
         }
@@ -39,6 +44,7 @@ export default function SyncStatus({ status, token, onToken, onSync }: Props) {
         window.addEventListener('keydown', onKey)
         window.addEventListener('pointerdown', onDown)
         return () => {
+            controller.abort()
             window.removeEventListener('keydown', onKey)
             window.removeEventListener('pointerdown', onDown)
         }
@@ -115,6 +121,11 @@ export default function SyncStatus({ status, token, onToken, onSync }: Props) {
                         </form>
                     ) : (
                         <div className="buttons">
+                            {guests && (
+                                <a className="button" href="#/gaeste" onClick={() => setOpen(false)}>
+                                    Gäste verwalten
+                                </a>
+                            )}
                             <button
                                 type="button"
                                 className="button primary wide"

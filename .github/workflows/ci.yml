@@ -45,10 +45,16 @@ jobs:
       TILES: ' '
     steps:
       - uses: actions/checkout@v7
+      - name: Configure disposable guest access for the smoke test
+        run: |
+          echo "GUEST_ADMIN_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "GUEST_ORIGIN=https://guests.example.org" >> "$GITHUB_ENV"
       - name: Build the images and wait until all containers are healthy
         run: docker compose -f nas/docker-compose.yml up -d --build --wait --wait-timeout 180
       - name: Reach the app and the sync server through nginx
         run: curl -fsS http://localhost:8788/ | grep -q BikeTourPlanner && curl -fsS http://localhost:8788/api/health
+      - name: Verify the guest listener cannot access private APIs
+        run: node nas/test/guest-smoke.mjs
       - name: Container status and logs
         if: failure()
         run: docker compose -f nas/docker-compose.yml ps -a && docker compose -f nas/docker-compose.yml logs --tail 50

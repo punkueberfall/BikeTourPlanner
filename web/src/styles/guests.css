@@ -1,0 +1,49 @@
+.invites {
+    max-width: min(94vw, 680px);
+    margin: 0 auto;
+    padding: 24px 16px 96px;
+    color: var(--ink);
+}
+.invites:not(dialog),
+.invites[open],
+.invites section,
+.invites form,
+.invites label {
+    display: grid;
+    gap: 12px;
+}
+.invites form,
+.invites section,
+dialog.invites {
+    padding: 20px;
+    background: var(--pane);
+    border: 1px solid var(--rule);
+    border-radius: 16px;
+}
+dialog.invites {
+    margin: auto;
+    width: min(94vw, 420px);
+}
+dialog.invites::backdrop {
+    background: #051d28aa;
+}
+.invites input {
+    width: 100%;
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink);
+}
+.invites section div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.invites strong {
+    overflow-wrap: anywhere;
+}
+.invites a:not(.button) {
+    color: var(--ink);
+    text-decoration: underline;
+}

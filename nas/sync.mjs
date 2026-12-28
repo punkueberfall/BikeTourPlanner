@@ -1,3 +1,4 @@
+import { createGuests } from './guests.mjs'
 import { createHash, createPublicKey, timingSafeEqual, verify } from 'node:crypto'
 import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -321,6 +322,9 @@ export function createSyncServer({
     brouterUpstream = process.env.BROUTER_UPSTREAM || '',
     segmentsDir = process.env.SEGMENTS_DIR || '',
     tileBaseUrl = process.env.TILE_BASE_URL || 'https://brouter.de/brouter/segments4',
+    guestOrigin = process.env.GUEST_ORIGIN || '',
+    guestAdminKey = process.env.GUEST_ADMIN_KEY || '',
+    guestFeedback = process.env.GUEST_FEEDBACK_EMAIL || '',
     startupTiles = '',
     autoDownloadTiles = process.env.AUTO_DOWNLOAD_TILES !== 'false',
     fetchImpl = globalThis.fetch,
@@ -329,6 +333,11 @@ export function createSyncServer({
     const closures = createClosuresProxy({ tomtomKey, fetchImpl })
     const osmClosures = createOsmClosures({ fetchImpl })
     const cfVerifier = createCfAccessVerifier({ teamDomain: cfTeamDomain, aud: cfAud, fetchImpl })
+
+    const guests = guestOrigin || guestAdminKey ? createGuests({
+        dataDir, origin: guestOrigin, adminKey: guestAdminKey, feedback: guestFeedback, tokenMatches, readBody,
+        upstream: brouterUpstream, fetchImpl, closures, osmClosures,
+    }) : null
 
     /** Per-user store cache & serialized write queue keyed by resolved file path. */
     const stores = new Map()
@@ -421,6 +430,12 @@ export function createSyncServer({
             url = new URL(req.url ?? '/', 'http://localhost')
         } catch {
             return respond(res, 400, JSON.stringify({ error: 'Invalid URL' }))
+        }
+        if (url.pathname === '/api/invites') {
+            if (!guests) return respond(res, 404, '{}')
+            if (req.method === 'GET') return respond(res, 204, '')
+            guests.manage(req, res).catch(() => respond(res, 500, '{}'))
+            return
         }
         if (url.pathname === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) {
             return respond(res, 200, JSON.stringify({ ok: true }))
@@ -553,6 +568,8 @@ export function createSyncServer({
             tiles.preload(startupTiles).catch(err => console.error('[tiles] startup failed:', err.message))
         })
     }
+    // Dedicated listener. No guest request ever reaches the private sync handler.
+    server.guestServer = guests?.server
     server.headersTimeout = 15_000
     server.requestTimeout = 125_000
     return server
@@ -562,6 +579,7 @@ export function createSyncServer({
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
     const port = Number(process.env.PORT ?? 8790)
     const server = createSyncServer({ startupTiles: process.env.TILES })
+    server.guestServer?.listen(8791, '0.0.0.0')
     server.listen(port, '0.0.0.0', () => {
         console.log(`BikeTourPlanner sync listening on :${port}`)
         if (!process.env.CF_ACCESS_TEAM_DOMAIN && process.env.TRUST_CF_HEADERS === 'true') {

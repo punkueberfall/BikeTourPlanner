@@ -187,6 +187,11 @@ async function request(
         location.href = '/brouter/login'
         throw new RoutingError('Deine Anmeldung ist abgelaufen.', true)
     }
+    if (response.status === 403 || response.status === 429) {
+        guard.clear()
+        if (response.status === 403) throw new ServiceError('Kein Zugriff. Bitte prüfe deinen Zugang.', false)
+        throw new ServiceError('Viele Anfragen. Bitte versuche es gleich noch einmal.', false)
+    }
     // disk full guard from NAS on-demand tile pipeline
     if (response.status === 507) {
         guard.clear()

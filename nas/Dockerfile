@@ -9,10 +9,11 @@ RUN npm run build
 FROM nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS web
 COPY nas/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/dist /usr/share/nginx/html
+RUN mkdir /guest && sed 's/<head>/<head><meta name="bike-guest" content="1">/' /usr/share/nginx/html/index.html > /guest/index.html
 
 FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS sync
 WORKDIR /app
-COPY nas/sync.mjs nas/tiles.mjs nas/closures.mjs ./
+COPY nas/guests.mjs nas/sync.mjs nas/tiles.mjs nas/closures.mjs ./
 RUN mkdir -p /data /app/segments && chown node:node /data /app/segments && chmod 0775 /app/segments
 USER node
 EXPOSE 8790

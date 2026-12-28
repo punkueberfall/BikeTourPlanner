@@ -2,6 +2,7 @@
  * Owns the sync lifecycle: token, status, when to sync, account transitions and what a server answer writes back
  * (tours, deletions, rider data). The tour list itself belongs to `useTours`.
  */
+import { guestMode } from './lib/guest'
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import {
     accountKey,
@@ -72,6 +73,7 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
 
     const run = useCallback(
         async (overrideToken?: string): Promise<void> => {
+            if (guestMode) return
             if (syncing.current) {
                 const expected = loading.current ?? adopted.current
                 if (expected && expected.owner === loadSyncUser() && expected.account === accountKey()) {
@@ -239,6 +241,7 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
 
     /** Syncs shortly after the last local change. */
     const schedule = useCallback(() => {
+        if (guestMode) return
         window.clearTimeout(timer.current)
         timer.current = window.setTimeout(() => run(), 1000)
     }, [run])
