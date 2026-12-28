@@ -50,7 +50,7 @@ export function useTours({ settings, setSettings, notify }: Omit<SyncDeps, 'setT
         let active = true
         const load = () => {
             const owner = loadSyncUser()
-            const account = accountKey()
+            const account = accountKey(owner)
             loadTours(account).then(
                 loaded => {
                     if (!active) return
@@ -97,7 +97,7 @@ export function useTours({ settings, setSettings, notify }: Omit<SyncDeps, 'setT
     const captureTarget = (): AccountIdentity | null => {
         const shown = stateRef.current
         const owner = loadSyncUser()
-        const account = accountKey()
+        const account = accountKey(owner)
         if (!mounted.current) return null
         if (!shown || !owns(shown, owner, account)) {
             if (shown) {
@@ -224,7 +224,8 @@ export function useTours({ settings, setSettings, notify }: Omit<SyncDeps, 'setT
         const { route, tourId, name, typeId, strokes, fidelity, ways } = plan
         if (!route) return null
         const target = captureTarget()
-        if (!target) return null
+        // the plan may still be the one of the previous account
+        if (!target || !owns({ owner: plan.owner, account: target.account }, target.owner, target.account)) return null
         const now = new Date().toISOString()
         const tour: Tour = {
             id: newId(),

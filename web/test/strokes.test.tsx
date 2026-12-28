@@ -50,10 +50,10 @@ describe('empty strokes', () => {
     })
     it('are removed from an invalid draft without losing the rest of it', () => {
         const { strokes, route, name } = malformed
-        localStorage.setItem('draft', JSON.stringify({ strokes, route, name, tourId: 'bad' }))
+        localStorage.setItem('guest:draft', JSON.stringify({ strokes, route, name, tourId: 'bad' }))
         const page = open()
         expect(page.state).toMatchObject({ strokes: [[[15, 47]]], route, name, tourId: 'bad' })
         page.close()
-        expect(JSON.parse(localStorage.getItem('draft')!).strokes).toEqual([[[15, 47]]])
+        expect(JSON.parse(localStorage.getItem('guest:draft')!).strokes).toEqual([[[15, 47]]])
     })
 })

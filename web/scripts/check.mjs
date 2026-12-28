@@ -20,6 +20,14 @@ const click = text =>
     }, text)
 const text = selector => page.$eval(selector, e => e.textContent)
 const ready = () => page.waitForFunction(() => document.querySelector('.result:not(.stale) .figures'), { timeout: 10_000 })
+const zoomOut = async steps => {
+    for (let i = 0; i < steps; i++) {
+        // moveend persists the viewport. Wait for each zoom to finish before the next click.
+        const before = await page.evaluate(() => JSON.parse(localStorage['guest:viewport']).zoom)
+        await page.click('.maplibregl-ctrl-zoom-out')
+        await page.waitForFunction(z => JSON.parse(localStorage['guest:viewport']).zoom < z, {}, before)
+    }
+}
 const ok = name => console.log(`ok  ${name}`)
 
 try {
@@ -45,7 +53,7 @@ try {
     await page.waitForFunction(f => document.querySelector('.result:not(.stale) .figures dd')?.textContent === f, {}, first)
     ok('Ctrl+Z restores the previous route')
 
-    const strokes = () => page.evaluate(() => JSON.parse(localStorage.draft).strokes)
+    const strokes = () => page.evaluate(() => JSON.parse(localStorage['guest:draft']).strokes)
     const undo = () => page.$eval('.icon-row button', b => b.click())
     const before = await strokes()
     await page.mouse.click(...at(0.75, 0.4))
@@ -114,27 +122,24 @@ try {
     assert.equal((await strokes()).length, 1)
     ok('tapping the end of a drawn line removes the line, with undo')
     await click('Leeren')
-    for (let i = 0; i < 4; i++) {
-        await page.click('.maplibregl-ctrl-zoom-out')
-        await wait(500)
-    }
+    await zoomOut(4)
     await page.mouse.click(...at(0.4, 0.5))
     await page.mouse.click(...at(0.6, 0.6))
     await ready()
 
     const names = () => page.$$eval('.points li', l => l.map(e => e.textContent))
     await page.mouse.click(...at(0.5, 0.4))
-    await page.waitForFunction(() => JSON.parse(localStorage.draft).route?.stops?.length === 3)
+    await page.waitForFunction(() => JSON.parse(localStorage['guest:draft']).route?.stops?.length === 3)
     const rows = await names()
     assert.equal(rows.length, 3)
     await page.click('.points li:nth-child(3) button[aria-label*="entfernen"]')
-    await page.waitForFunction(() => JSON.parse(localStorage.draft).route?.stops?.length === 2)
+    await page.waitForFunction(() => JSON.parse(localStorage['guest:draft']).route?.stops?.length === 2)
     assert.equal((await names()).length, 2)
     ok(`point list, with removing: ${rows.join(' / ')}`)
 
     for (const ways of ['side', 'bike', 'bikeonly', 'quiet']) {
         await page.select('.ways select', ways)
-        await page.waitForFunction(w => JSON.parse(localStorage.draft).ways === w && JSON.parse(localStorage.draft).route, {}, ways)
+        await page.waitForFunction(w => JSON.parse(localStorage['guest:draft']).ways === w && JSON.parse(localStorage['guest:draft']).route, {}, ways)
         console.log(`    ${ways}: ${await text('.result .figures dd')}, ${await text('.ways-note')}`)
     }
     ok('way preferences change the route')
@@ -237,10 +242,7 @@ try {
     await page.evaluate(() => (location.hash = '#/touren'))
     await page.waitForSelector('.tour')
     await go('#/', '.maplibregl-canvas')
-    for (let i = 0; i < 3; i++) {
-        await page.click('.maplibregl-ctrl-zoom-out')
-        await wait(500)
-    }
+    await zoomOut(3)
     const spread = async () => {
         const [a, b] = [await middle('.pin-start'), await middle('.pin-finish')]
         return Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -323,13 +325,13 @@ try {
     for (let i = 1; i < 15; i++) await touch('touchMove', [[80 + i * 14, 200 + Math.sin(i) * 12]])
     await touch('touchEnd', [])
     await ready()
-    const drawn = await page.evaluate(() => JSON.parse(localStorage.draft).strokes.length)
+    const drawn = await page.evaluate(() => JSON.parse(localStorage['guest:draft']).strokes.length)
     assert.equal(drawn, 1)
     await touch('touchStart', [[120, 180], [240, 240]])
     for (let i = 1; i < 10; i++) await touch('touchMove', [[120 - i * 4, 180], [240 + i * 4, 240]])
     await touch('touchEnd', [])
     await wait(300)
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.draft).strokes.length), 1)
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage['guest:draft']).strokes.length), 1)
     ok('one finger draws, two fingers do not')
     // what sits on top at the middle of an element, so covered buttons fail
     const reachable = selector =>

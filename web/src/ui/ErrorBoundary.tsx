@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { privateKey } from '../lib/store'
 
 interface State {
     failed: boolean
@@ -29,7 +30,7 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, St
                         className="button"
                         onClick={() => {
                             try {
-                                localStorage.removeItem('draft')
+                                localStorage.removeItem(privateKey('draft'))
                             } catch {
                                 // ignore storage errors
                             }

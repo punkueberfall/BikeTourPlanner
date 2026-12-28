@@ -31,6 +31,7 @@ export interface MapClimb {
 }
 
 interface Props {
+    owner: string
     dark: boolean
     /** drawing adds strokes; picking only reports taps */
     mode: 'draw' | 'pick'
@@ -157,7 +158,8 @@ export default function MapView(props: Props) {
 
     useEffect(() => {
         let m: MapLibre
-        const saved = loadViewport()
+        const owner = props.owner
+        const saved = loadViewport(owner)
         try {
             m = new MapLibre({
                 container: container.current!,
@@ -360,7 +362,7 @@ export default function MapView(props: Props) {
         m.on('moveend', () => {
             const c = m.getCenter()
             const center: Point2 = [c.lng, c.lat]
-            saveViewport({ center, zoom: m.getZoom() })
+            saveViewport({ center, zoom: m.getZoom() }, owner)
             latest.current.onCentre(center)
         })
         const observer = new ResizeObserver(([entry]) => {
@@ -380,7 +382,7 @@ export default function MapView(props: Props) {
             m.remove()
             map.current = null
         }
-    }, [])
+    }, [props.owner])
 
     const fitPending = useRef(false)
     const fitRoute = () => {

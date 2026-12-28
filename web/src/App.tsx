@@ -4,7 +4,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react'
 import { km } from './lib/format'
 import { rideType } from './lib/rideTypes'
 import { onTilesDownloaded } from './lib/routing'
-import { loadSettings, sameRoute, saveSettings, type Settings, type Tour } from './lib/store'
+import { loadSettings, loadSyncUser, sameRoute, saveSettings, type Settings, type Tour } from './lib/store'
 import Planner from './ui/Planner'
 import RouteDetail from './ui/RouteDetail'
 import SyncStatus from './ui/SyncStatus'
@@ -92,6 +92,7 @@ export default function App() {
     }, [])
 
     const changeSettings = (patch: Partial<Settings>) => {
+        if (settings.owner !== loadSyncUser()) return
         const next = { ...settings, ...patch }
         setSettings(next)
         saveSettings(next)
@@ -155,7 +156,7 @@ export default function App() {
     else if (tour)
         page = (
             <RouteDetail
-                key={tour.id}
+                key={`${plan.epoch}:${tour.id}`}
                 name={tour.name}
                 typeId={tour.typeId}
                 route={tour.route}
@@ -176,6 +177,7 @@ export default function App() {
     else if (hash === '#/strecke' && plan.route)
         page = (
             <RouteDetail
+                key={plan.epoch}
                 name={plan.name || `${rideType(plan.typeId).name} ${km(plan.route.distance)}`}
                 typeId={plan.typeId}
                 route={plan.route}
@@ -239,9 +241,11 @@ export default function App() {
                     </button>
                 </div>
             </header>
-            {/* the planner stays mounted: rebuilding the map on every visit would be slow */}
+            {/* the planner stays mounted: rebuilding the map on every visit would be slow. Only another account gets a
+                new one, without the search, start and map section of the previous account. */}
             <div className="planner-keep" hidden={!planning}>
                 <Planner
+                    key={plan.epoch}
                     planner={planner}
                     settings={settings}
                     onSettings={changeSettings}

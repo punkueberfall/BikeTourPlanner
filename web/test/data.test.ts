@@ -186,11 +186,11 @@ describe('store', () => {
             expect(() => parseBackup(bad)).toThrow(/Backup/)
     })
     it('persists valid viewports and ignores corrupt values', () => {
-        localStorage.removeItem('viewport')
+        localStorage.removeItem('guest:viewport')
         expect(loadViewport()).toBeNull()
         saveViewport({ center: [11.5, 48.1], zoom: 12 })
         expect(loadViewport()).toEqual({ center: [11.5, 48.1], zoom: 12 })
-        localStorage.setItem('viewport', '{"center":[999,0],"zoom":12}')
+        localStorage.setItem('guest:viewport', '{"center":[999,0],"zoom":12}')
         expect(loadViewport()).toBeNull()
     })
 })

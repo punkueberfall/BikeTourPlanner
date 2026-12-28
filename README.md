@@ -196,6 +196,8 @@ Ist der Haken aus, werden keine Ortsnamen, Sperren, Baustellen oder Schneelagen 
 
 ## Security & Configuration / Sicherheit & Konfiguration
 
+**Before upgrading a shared browser**, save any unfinished plan as a tour and note your FTP and weight. Older drafts, map views and rider values without an owner stay in browser storage but are no longer displayed or uploaded. This also applies to standalone installations. New guest data follows the first account to sign in. Theme and automatic lookup preferences remain device-wide.
+
 BikeTourPlanner has **no built-in login** — it is designed for `localhost`, a private LAN, or behind **Cloudflare Zero Trust Access**. `nas/nginx.conf` enforces a strict `Content-Security-Policy` (`script-src 'self'`), `Cross-Origin-Opener-Policy`, `X-Frame-Options: DENY`, and exposes only `location = /brouter` + `/api/`; all NAS containers run hardened (`no-new-privileges`, `cap_drop: ALL`, non-root `routing` & `sync`, `read_only: true` + `tmpfs` on all 3 services), `nas/Dockerfile` pins all base images by multi-arch SHA-256 digest and verifies BRouter with `sha256sum`, and `.github/dependabot.yml` tracks updates for `npm`, `docker`, and `github-actions`. Set `CF_ACCESS_TEAM_DOMAIN` + `CF_ACCESS_AUD` for cryptographic RS256 JWT verification of `Cf-Access-Jwt-Assertion`.
 
 | Variable | Default | Purpose / Wirkung |

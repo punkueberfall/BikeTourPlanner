@@ -447,6 +447,8 @@ export default function Planner({ planner, settings, onSettings, dark, isSaved, 
             <div className="stage">
                 <Suspense fallback={<div className="map" />}>
                     <MapView
+                        key={state.owner}
+                        owner={state.owner}
                         dark={dark}
                         mode={tab === 'draw' ? 'draw' : 'pick'}
                         strokes={state.strokes}

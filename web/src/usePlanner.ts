@@ -1,6 +1,6 @@
 import simplify from '@turf/simplify'
 import { lineString } from '@turf/helpers'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchRoute, RoutingError, serverReady, type Point2, type Point3, type Route } from './lib/routing'
 import {
     bendFreehandStrokes,
@@ -11,7 +11,7 @@ import {
     type Stroke,
 } from './lib/sketch'
 import type { WaysId } from './lib/rideTypes'
-import { dropEmptyStrokes, storedWays, type Tour } from './lib/store'
+import { accountKey, dropEmptyStrokes, loadSyncUser, privateKey, storedWays, type Tour } from './lib/store'
 
 export interface Plan {
     strokes: Stroke[]
@@ -30,6 +30,10 @@ export interface HistoryEntry {
 }
 
 export interface PlannerState extends Plan {
+    /** the account this plan belongs to; empty without one */
+    owner: string
+    /** changes whenever the plan of another account replaces this one */
+    epoch: number
     route: Route | null
     routing: boolean
     error: string
@@ -44,9 +48,9 @@ const EMPTY: Plan = { strokes: [], fidelity: 55, ways: 'any', typeId: 'tour', na
 const MAX_UNDO = 50
 const DRAFT_DEBOUNCE_MS = 250
 
-function loadDraft(): Plan & { route: Route | null } {
+function loadDraft(owner: string): Plan & { route: Route | null } {
     try {
-        const draft = JSON.parse(localStorage.getItem('draft') ?? 'null')
+        const draft = JSON.parse(localStorage.getItem(privateKey('draft', owner)) ?? 'null')
         return {
             ...EMPTY,
             route: null,
@@ -61,6 +65,24 @@ function loadDraft(): Plan & { route: Route | null } {
     }
 }
 
+/** The stored draft of the current account, without any history. */
+const openDraft = (epoch: number): PlannerState => {
+    const owner = loadSyncUser()
+    const draft = loadDraft(owner)
+    const current = loadSyncUser()
+    return {
+        ...(owner === current ? draft : loadDraft(current)),
+        owner: current,
+        epoch,
+        routing: false,
+        error: '',
+        offline: false,
+        past: [],
+        future: [],
+        fit: 1,
+    }
+}
+
 /** A finished track as one drawn line, so that suggestions and imports can be edited like a sketch. */
 export function trackToStroke(coords: Point3[]): Stroke {
     const line = simplify(lineString(coords.map(c => [c[0], c[1]])), { tolerance: 0.0002 })
@@ -72,7 +94,8 @@ function writeDraft(s: PlannerState) {
     // while routing or after an error the route does not belong to the strokes
     const route = routing || error ? null : s.route
     try {
-        localStorage.setItem('draft', JSON.stringify({ strokes, fidelity, ways, typeId, name, tourId, route }))
+        const draft = JSON.stringify({ strokes, fidelity, ways, typeId, name, tourId, route })
+        localStorage.setItem(privateKey('draft', s.owner), draft)
     } catch {
         // the draft is a convenience; saved tours live in IndexedDB
     }
@@ -84,15 +107,7 @@ const pushHistory = (past: HistoryEntry[], entry: HistoryEntry) =>
 const snapshotOf = (s: Plan): HistoryEntry => ({ strokes: s.strokes, name: s.name, tourId: s.tourId })
 
 export function usePlanner() {
-    const [state, setState] = useState<PlannerState>(() => ({
-        ...loadDraft(),
-        routing: false,
-        error: '',
-        offline: false,
-        past: [],
-        future: [],
-        fit: 1,
-    }))
+    const [state, setState] = useState(() => openDraft(0))
     const latest = useRef(state)
     const running = useRef<AbortController>(undefined)
     const timer = useRef(0)
@@ -100,8 +115,12 @@ export function usePlanner() {
 
     const scheduleDraft = useCallback((immediate = false) => {
         window.clearTimeout(draftTimer.current)
-        if (immediate) writeDraft(latest.current)
-        else draftTimer.current = window.setTimeout(() => writeDraft(latest.current), DRAFT_DEBOUNCE_MS)
+        const write = () => {
+            draftTimer.current = 0
+            writeDraft(latest.current)
+        }
+        if (immediate) write()
+        else draftTimer.current = window.setTimeout(write, DRAFT_DEBOUNCE_MS)
     }, [])
 
     const apply = useCallback(
@@ -147,6 +166,37 @@ export function usePlanner() {
         [apply],
     )
 
+    /** Once another account is signed in, its own draft replaces the plan, the undo history and running requests. */
+    const adopt = useCallback(() => {
+        const { owner, epoch } = latest.current
+        const user = loadSyncUser()
+        if (user === owner) return
+        if (!owner && !accountKey(user)) {
+            // the first sign-in takes over what was planned without an account
+            latest.current = { ...latest.current, owner: user }
+            setState(latest.current)
+            return
+        }
+        // only a change that still waits: another tab may have written a newer draft of the old account
+        if (draftTimer.current) scheduleDraft(true)
+        window.clearTimeout(timer.current)
+        running.current?.abort()
+        latest.current = openDraft(epoch + 1)
+        setState(latest.current)
+        if (latest.current.strokes.length && !latest.current.route) compute(0, true)
+    }, [compute, scheduleDraft])
+
+    // after every render, because a sync in this tab changes the account too; before painting the old plan again
+    useLayoutEffect(adopt)
+    useEffect(() => {
+        /** Only fires for changes of other tabs. */
+        const onStorage = (e: StorageEvent) => {
+            if (e.key === 'sync-user') adopt()
+        }
+        window.addEventListener('storage', onStorage)
+        return () => window.removeEventListener('storage', onStorage)
+    }, [adopt])
+
     // finish the draft of the last visit; flush pending draft before page leaves
     useEffect(() => {
         if (latest.current.strokes.length && !latest.current.route) compute(0, true)
@@ -176,7 +226,11 @@ export function usePlanner() {
         }
     }, [state.offline, compute])
 
+    /** The caller, such as a late answer or a toast, comes from a render that showed the plan of another account. */
+    const stale = () => state.epoch !== latest.current.epoch
+
     const setStrokes = (strokes: Stroke[], extra?: Partial<Plan>) => {
+        if (stale()) return
         apply(
             { strokes, ...extra, past: pushHistory(latest.current.past, snapshotOf(latest.current)), future: [] },
             true,
@@ -186,6 +240,7 @@ export function usePlanner() {
 
     /** Shows a finished route as is; it is only recalculated once the user edits it. */
     const show = (plan: Partial<Plan>, route: Route) => {
+        if (stale()) return
         window.clearTimeout(timer.current)
         running.current?.abort()
         apply(
@@ -234,7 +289,7 @@ export function usePlanner() {
         clear: () => setStrokes([], { tourId: null, name: '' }),
         undo: () => {
             const { past, future } = latest.current
-            if (!past.length) return
+            if (!past.length || stale()) return
             const prev = past[past.length - 1]
             apply(
                 {
@@ -250,7 +305,7 @@ export function usePlanner() {
         },
         redo: () => {
             const { past, future } = latest.current
-            if (!future.length) return
+            if (!future.length || stale()) return
             const next = future[0]
             apply(
                 {
@@ -265,24 +320,33 @@ export function usePlanner() {
             compute()
         },
         setFidelity: (fidelity: number) => {
+            if (stale()) return
             apply({ fidelity })
             compute(120)
         },
         setType: (typeId: string) => {
+            if (stale()) return
             apply({ typeId })
             compute()
         },
         setWays: (ways: WaysId) => {
+            if (stale()) return
             apply({ ways })
             compute()
         },
-        setName: (name: string) => apply({ name }),
+        setName: (name: string) => {
+            if (!stale()) apply({ name })
+        },
         setPlaceNames: (placeNames: Record<string, string>) => {
-            if (!latest.current.route) return
+            if (!latest.current.route || stale()) return
             apply({ route: { ...latest.current.route, placeNames } })
         },
-        saved: (tour: Tour) => apply({ tourId: tour.id, name: tour.name }, true),
-        retry: () => compute(),
+        saved: (tour: Tour) => {
+            if (!stale()) apply({ tourId: tour.id, name: tour.name }, true)
+        },
+        retry: () => {
+            if (!stale()) compute()
+        },
         showSuggestion: (route: Route) =>
             show({ strokes: [trackToStroke(route.coords)], fidelity: 90, name: '', tourId: null }, route),
         showTour: (t: Tour) =>

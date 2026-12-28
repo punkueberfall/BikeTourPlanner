@@ -53,17 +53,22 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
     /** aborted on unmount, so that a late answer changes nothing */
     const lifetime = useRef(new AbortController())
     /** the account this tab has taken over; null while its tours are loading. Another tab may already be further. */
-    const adopted = useRef<AccountIdentity | null>({ owner: loadSyncUser(), account: accountKey() })
+    const adopted = useRef<AccountIdentity | null>({ owner: settings.owner, account: accountKey(settings.owner) })
 
     /** FTP and weight as stored together with their time, because another tab may have written all of them. */
-    const storedRider = useCallback((): SyncPayload['rider'] => {
-        const updatedAt = loadRiderUpdatedAt()
-        if (!updatedAt) return undefined
-        const { ftp, weight } = loadSettings()
-        const shown = settingsRef.current
-        if (shown.ftp !== ftp || shown.weight !== weight) setSettings(s => ({ ...s, ftp, weight }))
-        return { ftp, weight, updatedAt }
-    }, [setSettings])
+    const storedRider = useCallback(
+        (owner = loadSyncUser()): SyncPayload['rider'] => {
+            const updatedAt = loadRiderUpdatedAt(owner)
+            if (!updatedAt) return undefined
+            const { ftp, weight } = loadSettings(owner)
+            if (loadSyncUser() !== owner) return undefined
+            const shown = settingsRef.current
+            if (shown.owner !== owner || shown.ftp !== ftp || shown.weight !== weight)
+                setSettings(s => ({ ...s, owner, ftp, weight }))
+            return { ftp, weight, updatedAt }
+        },
+        [setSettings],
+    )
 
     const run = useCallback(
         async (overrideToken?: string): Promise<void> => {
@@ -87,8 +92,11 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
                 // lock the old account's list immediately while the new account is loading
                 adopted.current = null
                 setTours(null)
+                // also when the new account has no FTP and weight yet: then the defaults apply, not the old values
+                const owner = loadSyncUser()
+                const next = { owner, account: accountKey(owner) }
+                setSettings(loadSettings(owner))
                 setStatus(s => ({ ...s, lastSync: null, user: undefined }))
-                const next = { owner: loadSyncUser(), account: accountKey() }
                 loading.current = next
                 const loaded = await loadTours(next.account)
                 if (signal.aborted) return
@@ -99,7 +107,7 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
                 loading.current = null
                 adopted.current = next
                 setTours(loaded, next)
-                storedRider()
+                storedRider(next.owner)
             }
             try {
                 // another tab may have changed the account since the last sync; its tours need no server
@@ -117,7 +125,7 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
                 }
                 setStatus(s => (s.mode === 'unavailable' ? s : { ...s, mode: 'syncing' }))
                 const owner = loadSyncUser()
-                const account = accountKey()
+                const account = accountKey(owner)
                 const localTours = await loadTours(account)
                 if (signal.aborted) return
                 if (accountChanged()) {
@@ -125,12 +133,17 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
                     syncAgain.current = true
                     return
                 }
-                const ownRider = storedRider()
+                const ownRider = storedRider(owner)
                 const payload: SyncPayload = {
                     version: 1,
                     tours: localTours,
                     deleted: loadDeletedTours(account),
                     ...(ownRider && { rider: ownRider }),
+                }
+                if (accountChanged()) {
+                    await showCurrentAccount()
+                    syncAgain.current = true
+                    return
                 }
                 const res = await syncWithServer(payload, overrideToken ?? tokenRef.current, owner, signal)
                 if (signal.aborted) return
@@ -142,8 +155,6 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
                 }
                 if (res.status === 'other-user') {
                     saveSyncUser(res.user)
-                    // FTP and weight in the settings are those of the previous account
-                    saveRiderUpdatedAt('')
                     notify(`Angemeldet als ${res.user}. Die Touren des anderen Kontos bleiben getrennt.`)
                     // not when the browser refused to store the account, that would never end
                     syncAgain.current ||= accountChanged()
@@ -166,10 +177,17 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
                     setStatus(s => ({ ...s, mode: res.offline ? 'offline' : 'error', message: res.message }))
                     return
                 }
-                if (res.user && !owner) saveSyncUser(res.user)
+                if (res.user && !owner) {
+                    saveSyncUser(res.user)
+                    if (loadSyncUser() !== res.user) {
+                        await showCurrentAccount()
+                        return
+                    }
+                    setSettings(loadSettings(res.user))
+                }
                 // Re-merge against latest local IDB in case user edited mid-flight, bound to this sync's account
-                const user = owner || loadSyncUser()
-                const commitAccount = owner ? account : accountKey()
+                const user = owner || res.user || ''
+                const commitAccount = owner ? account : accountKey(user)
                 let commitDeletions = () => {}
                 const next = await changeTours(stored => {
                     if (signal.aborted) return stored
@@ -189,11 +207,11 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
                 adopted.current = { owner: user, account: commitAccount }
                 setTours(next, adopted.current)
                 const { rider } = res.payload
-                if (rider && rider.updatedAt > loadRiderUpdatedAt()) {
-                    const next = { ...settingsRef.current, ftp: rider.ftp, weight: rider.weight }
+                if (rider && rider.updatedAt > loadRiderUpdatedAt(user)) {
+                    const next = { ...settingsRef.current, owner: user, ftp: rider.ftp, weight: rider.weight }
                     setSettings(next)
                     saveSettings(next)
-                    saveRiderUpdatedAt(rider.updatedAt)
+                    saveRiderUpdatedAt(rider.updatedAt, user)
                 }
                 setStatus({ mode: 'ok', message: '', lastSync: timeNow(), user: res.user })
             } catch {
@@ -219,7 +237,7 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
 
     /** FTP or weight were changed here, so they win over older values of other devices. */
     const riderChanged = () => {
-        saveRiderUpdatedAt(new Date().toISOString())
+        saveRiderUpdatedAt(new Date().toISOString(), settings.owner)
         schedule()
     }
 
@@ -236,7 +254,7 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
         /** Only fires for changes of other tabs. */
         const onStorage = (e: StorageEvent) => {
             if (e.key === 'sync-user') run()
-            if (e.key === 'rider-updated-at') storedRider()
+            if (e.key?.startsWith('rider-updated-at')) storedRider()
         }
         window.addEventListener('online', onOnline)
         window.addEventListener('storage', onStorage)
