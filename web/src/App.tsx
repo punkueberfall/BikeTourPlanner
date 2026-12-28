@@ -1,3 +1,5 @@
+import { guestMode } from './lib/guest'
+import { GuestAdmin } from './ui/Guests'
 import { BarChart3, Download, Map as MapIcon, Moon, Route as RouteIcon, Sun, SunMoon } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
@@ -143,7 +145,8 @@ export default function App() {
     const current = hash.startsWith('#/tour/') ? '#/touren' : hash === '#/strecke' ? '#/' : hash
 
     let page = null
-    if (hash === '#/touren')
+    if (!guestMode && hash === '#/gaeste') page = <GuestAdmin />
+    else if (hash === '#/touren')
         page = tours && (
             <Tours tours={tours} onChange={edit} onImport={add} onDelete={remove} onOpen={open} notify={notify} />
         )
@@ -240,7 +243,16 @@ export default function App() {
                             <Download size={18} /> Installieren
                         </button>
                     )}
-                    <SyncStatus status={sync.status} token={sync.token} onToken={sync.setToken} onSync={sync.run} />
+                    {guestMode ? (
+                        <button
+                            className="button"
+                            onClick={() => document.querySelector<HTMLDialogElement>('#guest-info')?.showModal()}
+                        >
+                            Gast
+                        </button>
+                    ) : (
+                        <SyncStatus status={sync.status} token={sync.token} onToken={sync.setToken} onSync={sync.run} />
+                    )}
                     <button
                         className="icon"
                         onClick={() => changeSettings({ theme: theme.next })}

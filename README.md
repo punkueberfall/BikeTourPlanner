@@ -15,6 +15,10 @@
 
 ---
 
+## Invite riders without accounts
+
+The optional NAS guest site uses a separate HTTPS hostname and port. Create a reusable link in the private planner at `/#/gaeste`. Links default to 30 days and can be extended or revoked. Guest tours stay in the local browser. Routing uses installed regions only. [Setup and access boundaries (German)](docs/gaeste.md)
+
 ## Before you ride
 
 | Task | What to expect |
@@ -144,6 +148,10 @@ Use the published port if you changed it. Keep the same Compose project name so 
 Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbst-Hosten** — auf `main` mit lokalem **BRouter 1.7.11** für beliebige Regionen weltweit ohne Karten-Import, Freihand-Skizzenrouting, automatischer Routensuche nach Distanz & Höhenmetern, interaktivem Höhenpanorama, FTP-Fahrzeitmodell und installierbarer PWA. *(Die frühere GraphHopper-11-Version ist unverändert im Tag [`archive/graphhopper-v1.0`](https://github.com/punkueberfall/BikeTourPlanner/tree/archive/graphhopper-v1.0) archiviert.)*
 
 > **Self-Host First:** Routing läuft komplett auf deinem PC oder NAS (Portainer/Docker Compose), gespeicherte Touren liegen lokal in der Browser-IndexedDB (inkl. JSON-Backup). Ohne Routing-Server funktionieren gespeicherte Touren, Höhenprofile, Statistik und GPX-Export weiterhin offline.
+
+### Freunde ohne Konto einladen
+
+[Einmalige Einrichtung und Gästeverwaltung](docs/gaeste.md) · Im privaten Planer **Touren-Sync → Gäste verwalten** öffnen, einen Link erstellen und weiterleiten. Alle Empfänger desselben Links teilen sich die Laufzeit. Gast-Touren bleiben auf dem jeweiligen Gerät. Den separaten Gast-Host ausschließlich zum Gastport führen.
 
 ### NAS aktualisieren und Daten sichern
 

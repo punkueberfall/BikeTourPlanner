@@ -37,6 +37,9 @@ services:
     container_name: biketourplanner-brouter-sync
     environment:
       DATA_DIR: /data
+      GUEST_ORIGIN: ${GUEST_ORIGIN:-}
+      GUEST_ADMIN_KEY: ${GUEST_ADMIN_KEY:-}
+      GUEST_FEEDBACK_EMAIL: ${GUEST_FEEDBACK_EMAIL:-}
       SEGMENTS_DIR: /app/segments
       BROUTER_UPSTREAM: http://routing:17777
       # map tiles of 5 x 5 degrees, named after their south-west corner; missing ones are loaded at the start
@@ -88,6 +91,8 @@ services:
     container_name: biketourplanner-brouter-web
     ports:
       - "${BIKETOUR_PORT:-8788}:80"
+      # Separate public entry point for the guest tunnel. Never expose the private port for guests.
+      - "${GUEST_BIND:-127.0.0.1:8789}:8080"
     depends_on:
       - routing
       - sync
