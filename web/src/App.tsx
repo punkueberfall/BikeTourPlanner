@@ -542,6 +542,7 @@ export default function App() {
                 <Planner
                     planner={planner}
                     settings={settings}
+                    onSettings={changeSettings}
                     dark={dark}
                     isSaved={isPlanSaved}
                     onSave={savePlan}

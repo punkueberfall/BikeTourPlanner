@@ -419,6 +419,16 @@
     padding-top: 18px;
     border-top: 1px solid color-mix(in oklab, var(--rule) 55%, transparent);
 }
+.lookups {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 14px;
+}
+.lookups small {
+    display: block;
+    color: var(--ink-2);
+}
 .fidelity {
     display: block;
     position: relative;

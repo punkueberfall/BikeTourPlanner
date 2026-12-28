@@ -208,9 +208,11 @@ export interface Settings {
     theme: 'auto' | 'light' | 'dark'
     ftp: number
     weight: number
+    /** send route coordinates to external services without being asked (place names, closure checks) */
+    lookups: boolean
 }
 
-const DEFAULTS: Settings = { theme: 'auto', ftp: 200, weight: 75 }
+const DEFAULTS: Settings = { theme: 'auto', ftp: 200, weight: 75, lookups: true }
 
 export function loadSettings(): Settings {
     try {
@@ -218,7 +220,7 @@ export function loadSettings(): Settings {
         const theme = raw.theme === 'light' || raw.theme === 'dark' || raw.theme === 'auto' ? raw.theme : DEFAULTS.theme
         const ftp = isNumber(raw.ftp) && raw.ftp >= 80 && raw.ftp <= 500 ? raw.ftp : DEFAULTS.ftp
         const weight = isNumber(raw.weight) && raw.weight >= 40 && raw.weight <= 160 ? raw.weight : DEFAULTS.weight
-        return { theme, ftp, weight }
+        return { theme, ftp, weight, lookups: raw.lookups !== false }
     } catch {
         return DEFAULTS
     }
