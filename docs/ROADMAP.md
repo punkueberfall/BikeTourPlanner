@@ -6,6 +6,14 @@
 
 ## Changes since v1.3
 
+**30 December 2026 · through [PR #116](https://github.com/punkueberfall/BikeTourPlanner/pull/116)**
+
+- Two fingers pan and zoom without changing pitch or bearing ([#105](https://github.com/punkueberfall/BikeTourPlanner/pull/105)). [Guest invitations](gaeste.md) use a separate listener ([#106](https://github.com/punkueberfall/BikeTourPlanner/pull/106)).
+- Close a loop by drawing or dragging the finish near the start, or tap near the start ([#107](https://github.com/punkueberfall/BikeTourPlanner/pull/107), [#108](https://github.com/punkueberfall/BikeTourPlanner/pull/108)).
+- Optional route patterns distinguish surface and road types. Preview or pin matching sections on the map or in the legend ([#109](https://github.com/punkueberfall/BikeTourPlanner/pull/109), [#116](https://github.com/punkueberfall/BikeTourPlanner/pull/116)).
+
+[Review, open findings and full project history in German](EXCELLENCE-2026-12-30.md)
+
 **28 December 2026 · through [PR #104](https://github.com/punkueberfall/BikeTourPlanner/pull/104)**
 
 | Area | Delivered behaviour | Pull requests |

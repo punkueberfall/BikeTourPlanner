@@ -30,7 +30,7 @@ The optional NAS guest site uses a separate HTTPS hostname and port. Create a re
 | Use a shared device | Check the account in **Touren-Sync** before making changes. **Teilweise synchronisiert** means some data still needs attention. Open the status for details and keep a local backup. |
 | Limit external requests | See [Privacy](#privacy--datenschutz) for the automatic lookup switch and the separate requests made by the map, search and live wind. |
 
-[Changes through PR #104](docs/ROADMAP.md#changes-since-v13) · [NAS update checklist](#nas-update-checklist) · [Automated checks](.github/workflows/ci.yml)
+[Changes through PR #116](docs/ROADMAP.md#changes-since-v13) · [Exzellenzreview und Projektverlauf](docs/EXCELLENCE-2026-12-30.md) · [NAS update checklist](#nas-update-checklist) · [Automated checks](.github/workflows/ci.yml)
 
 ## Screenshots
 
