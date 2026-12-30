@@ -64,6 +64,7 @@ export function attachDrawing(
     m: MapLibre,
     drawing: { current: boolean },
     latest: { current: DrawingCallbacks },
+    textures?: { current: { preview: (value: number | null) => void; select: (value: number) => void } | null },
 ): () => void {
     const element = m.getCanvasContainer()
     const pointers = new Set<number>()
@@ -162,6 +163,14 @@ export function attachDrawing(
         // the last one wins, so tapping the end of a loop opens it again
         return nearest <= reach ? distances.lastIndexOf(nearest) : -1
     }
+    const patternAt = (e: PointerEvent): number | null => {
+        if (!textures?.current || !m.getLayer('texture-hit')) return null
+        const box = element.getBoundingClientRect()
+        const feature = m.queryRenderedFeatures([e.clientX - box.left, e.clientY - box.top], {
+            layers: ['texture-hit'],
+        })[0]
+        return feature?.properties.pattern ?? null
+    }
     const hitRouteLine = (e: PointerEvent): boolean => {
         if (!drawing.current) return false
         const { route, strokes, onDragRoute } = latest.current
@@ -193,6 +202,7 @@ export function attachDrawing(
     const down = (e: PointerEvent) => {
         // buttons of a searched place sit in the same container
         if (e.target !== m.getCanvas()) return
+        textures?.current?.preview(null)
         setRouteHover(null)
         if (e.button === 2) {
             e.preventDefault()
@@ -234,6 +244,8 @@ export function attachDrawing(
         if (!origin && e.pointerType === 'mouse' && e.target === m.getCanvas()) {
             const hit = pointAt(e)
             const target = tapTarget(e, toPoint(e), hit)
+            const pattern = hit < 0 && !target ? patternAt(e) : null
+            textures?.current?.preview(pattern)
             if (target) {
                 const pin = latest.current.route?.[0]
                 setRouteHover(pin ? [pin[0], pin[1]] : target, true)
@@ -241,6 +253,9 @@ export function attachDrawing(
             } else if (hit >= 0) {
                 setRouteHover(null)
                 m.getCanvas().style.cursor = 'grab'
+            } else if (pattern !== null) {
+                setRouteHover(null)
+                m.getCanvas().style.cursor = 'pointer'
             } else if (hitRouteLine(e) && latest.current.route?.length) {
                 setRouteHover(snapToRoute(toPoint(e), latest.current.route))
                 m.getCanvas().style.cursor = 'grab'
@@ -328,7 +343,9 @@ export function attachDrawing(
                       { layers: ['alternatives'] },
                   )[0]
                 : undefined
-            if (mode === 'pick' && hit) onSelect(Number(hit.properties.index))
+            const pattern = patternAt(e)
+            if (pattern !== null) textures?.current?.select(pattern)
+            else if (mode === 'pick' && hit) onSelect(Number(hit.properties.index))
             else if (mode === 'pick') onTap(done[0])
             else if (drawing.current) onStroke(done)
         } else if (drawing.current && done.length > 1) {
@@ -363,7 +380,10 @@ export function attachDrawing(
     }
 
     const preventMenu = (e: MouseEvent) => e.preventDefault()
-    const clearHover = () => setRouteHover(null)
+    const clearHover = () => {
+        setRouteHover(null)
+        textures?.current?.preview(null)
+    }
 
     element.addEventListener('pointerdown', down, true)
     element.addEventListener('pointerleave', clearHover)
