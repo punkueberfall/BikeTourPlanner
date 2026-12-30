@@ -29,7 +29,7 @@ function reason({ route }: Suggestion, typeId: string, ways: WaysId): string {
     const quiet = `${percent(1 - f.busy)} abseits großer Straßen`
     switch (typeId) {
         case 'schnell':
-            return `${percent(f.unpaved)} Schotter, ${int(Math.round(f.turnsPerKm * 10))} Abzweigungen auf 10 km`
+            return `${percent(f.unpaved)} unbefestigt, ${int(Math.round(f.turnsPerKm * 10))} Abzweigungen auf 10 km`
         case 'huegelig':
             return `${int(f.climbPerKm)} Hm pro Kilometer`
         case 'gravel':
