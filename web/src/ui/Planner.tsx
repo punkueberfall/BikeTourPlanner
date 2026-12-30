@@ -453,6 +453,8 @@ export default function Planner({ planner, settings, onSettings, dark, isSaved, 
                         mode={tab === 'draw' ? 'draw' : 'pick'}
                         strokes={state.strokes}
                         route={state.route?.coords ?? null}
+                        sections={state.route?.sections}
+                        distance={state.route?.distance ?? 0}
                         stops={state.route?.stops}
                         climbs={mapClimbs}
                         warnings={warnings}
@@ -624,7 +626,7 @@ export default function Planner({ planner, settings, onSettings, dark, isSaved, 
                             {state.route.facts && (
                                 <div className="extra">
                                     <dd>{percent(state.route.facts.unpaved)}</dd>
-                                    <dt>Schotter</dt>
+                                    <dt>Unbefestigt</dt>
                                 </div>
                             )}
                             {state.route.facts?.cycleway !== undefined && (

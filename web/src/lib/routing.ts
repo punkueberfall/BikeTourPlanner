@@ -1,3 +1,4 @@
+import { roadKind, groundKind, type Section } from './sections'
 import { rideType, type Costs, type RouteFacts } from './rideTypes'
 
 /** [lon, lat, elevation in m] */
@@ -13,6 +14,7 @@ export interface Route {
     coords: Point3[]
     /** Metres along the route where the bike must be pushed. */
     walking?: Walk[]
+    sections?: Section[]
     /** metres */
     distance: number
     ascend: number
@@ -337,6 +339,7 @@ function toRoute(track: Track, stops?: Point2[]): Route {
     const surface: Record<string, number> = {}
     let [total, busy, main, network, cycleway] = [0, 0, 0, 0, 0]
     const walking: Walk[] = []
+    const sections: Section[] = []
     // one row per stretch of equal tags
     const [header, ...rows] = track.properties.messages
     const [lengthColumn, tagColumn] = [header.indexOf('Distance'), header.indexOf('WayTags')]
@@ -353,6 +356,13 @@ function toRoute(track: Track, stops?: Point2[]): Route {
             else walking.push({ from: total, to: total + length })
         }
         total += length
+        if (length > 0) {
+            const ground = groundKind(kind, group)
+            const road = roadKind(highway, tags.get('bicycle_road') === 'yes')
+            const last = sections.at(-1)
+            if (last && last[1] === ground && last[2] === road) last[0] = total
+            else sections.push([total, ground, road])
+        }
         surface[group] = (surface[group] ?? 0) + length
         if (isMain) main += length
         if (isMain && highway !== 'tertiary') busy += length
@@ -364,12 +374,14 @@ function toRoute(track: Track, stops?: Point2[]): Route {
         if (['icn', 'ncn', 'rcn', 'lcn'].some(n => tags.get(`route_bicycle_${n}`) === 'yes')) network += length
     }
     total ||= 1
+    for (const section of sections) section[0] /= total
     const cumulative = [0]
     for (let i = 1; i < coords.length; i++) cumulative.push(cumulative[i - 1] + metres(coords[i - 1], coords[i]))
     const scale = distance / (cumulative[cumulative.length - 1] || 1)
     const km = Math.max(0.1, distance / 1000)
     return {
         coords,
+        ...(sections.length && { sections }),
         ...(walking.length && {
             walking: walking.map(w => ({ from: (w.from / total) * distance, to: (w.to / total) * distance })),
         }),

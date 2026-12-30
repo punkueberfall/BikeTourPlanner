@@ -11,8 +11,8 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { Feature } from 'geojson'
-import { Hand, Mountain, Pencil } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Hand, Mountain, Pencil, Layers } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ClimbApproach } from '../lib/approaches'
 import type { RouteWarning } from '../lib/closures'
 import { compass, dec, hm, km } from '../lib/format'
@@ -21,7 +21,16 @@ import type { Stroke } from '../lib/sketch'
 import { loadViewport, saveViewport } from '../lib/store'
 import { attachDrawing, collection, lineOf, showStrokes } from './map/drawing'
 
+import type { Section } from '../lib/sections'
+import { addTextureLayers, textures, type Mode } from './map/textures'
+import { TextureKey } from './map/TextureKey'
+
 setWorkerUrl(workerUrl)
+
+function paintTypes(map: MapLibre | null, display: ReturnType<typeof textures> | null) {
+    const source = map?.getSource('textures') as GeoJSONSource | undefined
+    source?.setData(collection(display?.features ?? []))
+}
 
 export interface MapClimb {
     coords: Point2[]
@@ -38,6 +47,8 @@ interface Props {
     strokes: Stroke[]
     route: Point3[] | null
     stops?: Stop[]
+    sections?: Section[]
+    distance: number
     climbs?: MapClimb[]
     warnings?: RouteWarning[]
     alternatives: Point3[][]
@@ -97,6 +108,14 @@ export default function MapView(props: Props) {
     const map = useRef<MapLibre>(null)
     const latest = useRef(props)
     latest.current = props
+    const [showTypes, setShowTypes] = useState(false)
+    const [mode, setMode] = useState<Mode>('ground')
+    const display = useMemo(
+        () => (showTypes && props.route && props.sections?.length ? textures(props.route, props.sections, mode) : null),
+        [showTypes, props.route, props.sections, mode],
+    )
+    const currentDisplay = useRef(display)
+    currentDisplay.current = display
     const [moving, setMoving] = useState(false)
     const [relief, setRelief] = useState(false)
     const reliefRef = useRef(relief)
@@ -109,6 +128,9 @@ export default function MapView(props: Props) {
     const set = (id: string, features: Feature[]) =>
         (map.current?.getSource(id) as GeoJSONSource | undefined)?.setData(collection(features))
 
+    useEffect(() => {
+        paintTypes(map.current, display)
+    }, [display])
     const sync = () => {
         const { strokes, route, climbs = [], warnings = [], approaches = [], alternatives, selected } = latest.current
         showStrokes(map.current, strokes)
@@ -279,6 +301,7 @@ export default function MapView(props: Props) {
                     'line-width': ['case', ['==', ['get', 'active'], true], 8, 5.5],
                 },
             })
+            addTextureLayers(m)
             m.addLayer({
                 id: 'route-hover',
                 type: 'circle',
@@ -360,6 +383,7 @@ export default function MapView(props: Props) {
             })
             applyRelief()
             sync()
+            paintTypes(m, currentDisplay.current)
         })
         m.on('moveend', () => {
             const c = m.getCenter()
@@ -577,9 +601,26 @@ export default function MapView(props: Props) {
                         <Mountain size={20} />
                         <span>3D</span>
                     </button>
+                    <button
+                        className="texture-toggle"
+                        type="button"
+                        disabled={!props.sections?.length}
+                        aria-label="Belag und Wegtyp"
+                        title={
+                            props.sections?.length
+                                ? 'Belag und Wegtyp einblenden oder ausblenden'
+                                : 'Keine Abschnittsdaten – Strecke neu berechnen'
+                        }
+                        aria-pressed={!!display}
+                        onClick={() => setShowTypes(!showTypes)}
+                    >
+                        <Layers size={20} />
+                        <span>Belag</span>
+                    </button>
                 </div>
                 {props.children}
             </div>
+            {display && <TextureKey mode={mode} change={setMode} legend={display.legend} distance={props.distance} />}
             {!!props.approaches?.length && props.focus && (
                 <div className="approaches-bar" role="region" aria-label={`Auffahrten zu ${props.focus.name}`}>
                     <span className="approaches-title">Auffahrten {props.focus.name}</span>

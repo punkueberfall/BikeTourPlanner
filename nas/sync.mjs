@@ -75,6 +75,19 @@ function isTour(t) {
         const clean = cleanStringRecord(r.placeNames, v => typeof v === 'string' && v.length <= 160, 500)
         if (!clean) return false
     }
+    if (r.sections !== undefined) {
+        if (!Array.isArray(r.sections) || r.sections.length > 200_000) return false
+        let previous = 0
+        for (const section of r.sections) {
+            if (!Array.isArray(section) || section.length !== 3) return false
+            const [end, ground, road] = section
+            if (!isNumber(end) || end <= previous || end > 1) return false
+            if (!['paved', 'blocks', 'gravel', 'natural', 'unknown'].includes(ground)) return false
+            if (!['main', 'regional', 'local', 'cycle', 'track', 'path', 'unknown'].includes(road)) return false
+            previous = end
+        }
+        if (previous !== 1) return false
+    }
     if (r.walking !== undefined) {
         if (!Array.isArray(r.walking)) return false
         let previousEnd = 0

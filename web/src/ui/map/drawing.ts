@@ -1,4 +1,4 @@
-import type { Feature, FeatureCollection } from 'geojson'
+import type { Feature, FeatureCollection, LineString } from 'geojson'
 import type { GeoJSONSource, Map as MapLibre } from 'maplibre-gl'
 import { metres, type Point2, type Point3, type Stop } from '../../lib/routing'
 import { bendFreehandStrokes, isFreehand, routeInsertIndex, type Stroke } from '../../lib/sketch'
@@ -14,7 +14,7 @@ const ROUTE_GRAB_PIXELS = { mouse: 10, touch: 18 }
 
 export const collection = (features: Feature[]): FeatureCollection => ({ type: 'FeatureCollection', features })
 
-export const lineOf = (coordinates: number[][], properties = {}): Feature => ({
+export const lineOf = (coordinates: number[][], properties = {}): Feature<LineString> => ({
     type: 'Feature',
     properties,
     geometry: { type: 'LineString', coordinates },
