@@ -20,8 +20,36 @@ const types: Record<Ground | Road, [string, number]> = {
     unknown: ['Keine Angabe', 6],
 }
 
+const accents = [
+    ['texture-halo', 19, '#fff'],
+    ['texture-outline', 15, '#0d3b45'],
+    ['texture-fill', 10, '#ffd84d'],
+] as const
+
+export function highlight(map: MapLibre | null, pattern: number | null) {
+    if (!map?.getLayer('texture-hit')) return
+    for (const [id] of accents) map.setFilter(id, ['==', ['get', 'pattern'], pattern ?? -1])
+}
+
 export function addTextureLayers(map: MapLibre) {
     map.addSource('textures', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, tolerance: 0 })
+    // A continuous hit area also covers the gaps in dashed lines and solid routes.
+    map.addLayer({
+        id: 'texture-hit',
+        source: 'textures',
+        type: 'line',
+        paint: { 'line-width': 14, 'line-opacity': 0 },
+    })
+    for (const [id, width, color] of accents) {
+        map.addLayer({
+            id,
+            type: 'line',
+            source: 'textures',
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            filter: ['==', ['get', 'pattern'], -1],
+            paint: { 'line-width': width, 'line-color': color },
+        })
+    }
     patterns.forEach((dash, i) => {
         if (!i) return
         map.addLayer({
@@ -63,7 +91,7 @@ export function textures(coords: Point3[], sections: Section[], mode: Mode) {
         const t = (at - lengths[edge - 1]) / (lengths[edge] - lengths[edge - 1] || 1)
         start = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
         points.push(start)
-        if (types[kind][1]) features.push(lineOf(points, { pattern: types[kind][1] }))
+        features.push(lineOf(points, { pattern: types[kind][1] }))
     }
     const legend = [...shares]
         .sort((a, b) => b[1] - a[1])

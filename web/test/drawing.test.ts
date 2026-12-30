@@ -8,14 +8,16 @@ import { attachDrawing } from '../src/ui/map/drawing'
 let stop: () => void
 afterEach(() => stop())
 
-function setup(strokes: Stroke[] = [], route: Point3[] | null = null) {
+function setup(strokes: Stroke[] = [], route: Point3[] | null = null, pattern?: number) {
+    const texture = { preview: vi.fn(), select: vi.fn() }
     const canvas = document.createElement('canvas')
     const hover = vi.fn()
     const map = {
         getCanvasContainer: () => canvas,
         getCanvas: () => canvas,
         getSource: (id: string) => (id === 'route-hover' ? { setData: hover } : undefined),
-        getLayer: () => undefined,
+        getLayer: (id: string) => id === 'texture-hit' && pattern !== undefined,
+        queryRenderedFeatures: () => [{ properties: { pattern } }],
         dragPan: { enable: vi.fn(), disable: vi.fn() },
         project: ([lng, lat]: Point2) => ({
             x: lng * 10000,
@@ -42,12 +44,13 @@ function setup(strokes: Stroke[] = [], route: Point3[] | null = null) {
                 onSelect: vi.fn(),
             },
         },
+        { current: pattern === undefined ? null : texture },
     )
     function send(event: string, x: number, y = 0, pointerType = 'mouse', pointerId = 1) {
         const target = event === 'down' ? canvas : window
         target.dispatchEvent(new PointerEvent('pointer' + event, { clientX: x, clientY: y, pointerType, pointerId }))
     }
-    return { send, onStroke, onMovePoint, onRemovePoint, hover }
+    return { texture, send, onStroke, onMovePoint, onRemovePoint, hover }
 }
 
 it('previews and closes one continuous touch stroke without keeping jitter near the start', () => {
@@ -192,4 +195,26 @@ it('closes even when zoomed out to a compact loop', () => {
     send('down', 0, 0, 'touch')
     send('up', 0, 0, 'touch')
     expect(onStroke).toHaveBeenCalledWith([[0, 0]])
+})
+
+it('taps a solid section without adding a waypoint and still prioritises loop closure and removal', () => {
+    const { texture, send, onStroke, onRemovePoint } = setup(openLoop, null, 0)
+    for (const x of [50, 0, 100]) {
+        send('down', x, 0, 'touch')
+        send('up', x, 0, 'touch')
+    }
+    expect(texture.select.mock.calls).toEqual([[0]])
+    expect(onStroke.mock.calls).toEqual([[[[0, 0]]]])
+    expect(onRemovePoint.mock.calls).toEqual([[1]])
+})
+
+it('does not pin a section on drag or pointer cancellation', () => {
+    const { texture, send, onStroke } = setup([], null, 2)
+    send('down', 0)
+    send('move', 100)
+    send('up', 100)
+    send('down', 100)
+    send('cancel', 100)
+    expect(texture.select).not.toHaveBeenCalled()
+    expect(onStroke).toHaveBeenCalledTimes(1)
 })

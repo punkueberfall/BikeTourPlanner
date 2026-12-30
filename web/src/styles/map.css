@@ -450,7 +450,7 @@
     overflow: auto;
 }
 .texture-key > div,
-.texture-key li {
+.texture-key li button {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -464,21 +464,37 @@
     color: inherit;
     font-weight: 600;
 }
-.texture-key button:last-child {
+.texture-key > div button:last-child {
     margin-left: auto;
 }
-.texture-key button[aria-pressed='true'] {
+.texture-key > div button[aria-pressed='true'] {
     background: var(--road);
     color: #0b2a33;
 }
 .texture-key ul {
-    padding: 4px 8px;
+    list-style: none;
+    padding: 4px 0 0;
     margin: 0;
     overflow: auto;
     max-height: min(190px, 22dvh);
 }
-.texture-key li {
-    min-height: 26px;
+.texture-key li button {
+    width: 100%;
+    padding: 0 6px;
+    text-align: left;
+    height: auto;
+    min-height: 36px;
+    font-weight: 500;
+}
+.texture-key li button[aria-pressed='true'] {
+    box-shadow: inset 0 0 0 2px var(--road);
+}
+.texture-key li button[data-active='true'] {
+    background: var(--road);
+    color: #0b2a33;
+}
+.texture-key li button:focus-visible {
+    outline-offset: -3px;
 }
 .texture-key strong {
     margin-left: auto;
@@ -506,6 +522,6 @@
 }
 @media (max-width: 799px), (max-height: 690px) {
     .texture-key ul {
-        max-height: 86px;
+        max-height: 116px;
     }
 }

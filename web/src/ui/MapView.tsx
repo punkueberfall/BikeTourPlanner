@@ -22,7 +22,7 @@ import { loadViewport, saveViewport } from '../lib/store'
 import { attachDrawing, collection, lineOf, showStrokes } from './map/drawing'
 
 import type { Section } from '../lib/sections'
-import { addTextureLayers, textures, type Mode } from './map/textures'
+import { addTextureLayers, highlight, textures, type Mode } from './map/textures'
 import { TextureKey } from './map/TextureKey'
 
 setWorkerUrl(workerUrl)
@@ -114,6 +114,18 @@ export default function MapView(props: Props) {
         () => (showTypes && props.route && props.sections?.length ? textures(props.route, props.sections, mode) : null),
         [showTypes, props.route, props.sections, mode],
     )
+    const [pinned, setPinned] = useState<number | null>(null)
+    const [preview, setPreview] = useState<number | null>(null)
+    const active = preview ?? pinned
+    const select = (value: number) => {
+        setPreview(null)
+        setPinned(previous => (previous === value ? null : value))
+    }
+    const actions = display ? { preview: setPreview, select } : null
+    const textureActions = useRef(actions)
+    textureActions.current = actions
+    const currentHighlight = useRef(active)
+    currentHighlight.current = active
     const currentDisplay = useRef(display)
     currentDisplay.current = display
     const [moving, setMoving] = useState(false)
@@ -129,8 +141,13 @@ export default function MapView(props: Props) {
         (map.current?.getSource(id) as GeoJSONSource | undefined)?.setData(collection(features))
 
     useEffect(() => {
+        setPinned(null)
+        setPreview(null)
         paintTypes(map.current, display)
     }, [display])
+    useEffect(() => {
+        highlight(map.current, active)
+    }, [active])
     const sync = () => {
         const { strokes, route, climbs = [], warnings = [], approaches = [], alternatives, selected } = latest.current
         showStrokes(map.current, strokes)
@@ -384,6 +401,7 @@ export default function MapView(props: Props) {
             applyRelief()
             sync()
             paintTypes(m, currentDisplay.current)
+            highlight(m, currentHighlight.current)
         })
         m.on('moveend', () => {
             const c = m.getCenter()
@@ -401,7 +419,7 @@ export default function MapView(props: Props) {
             if (grown && !m.isMoving()) m.panBy([0, grown / 2], { duration: 0 })
         })
         observer.observe(container.current!)
-        const stopDrawing = attachDrawing(m, drawingRef, latest)
+        const stopDrawing = attachDrawing(m, drawingRef, latest, textureActions)
         return () => {
             stopDrawing()
             observer.disconnect()
@@ -620,7 +638,18 @@ export default function MapView(props: Props) {
                 </div>
                 {props.children}
             </div>
-            {display && <TextureKey mode={mode} change={setMode} legend={display.legend} distance={props.distance} />}
+            {display && (
+                <TextureKey
+                    active={active}
+                    pinned={pinned}
+                    preview={setPreview}
+                    select={select}
+                    mode={mode}
+                    change={setMode}
+                    legend={display.legend}
+                    distance={props.distance}
+                />
+            )}
             {!!props.approaches?.length && props.focus && (
                 <div className="approaches-bar" role="region" aria-label={`Auffahrten zu ${props.focus.name}`}>
                     <span className="approaches-title">Auffahrten {props.focus.name}</span>

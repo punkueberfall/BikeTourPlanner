@@ -110,3 +110,17 @@ it('round trips through backup and sync, while rejecting invalid section data on
         expect(validatePayload(invalid)).toBeNull()
     }
 })
+
+it('keeps separated stretches of the same kind selectable, including undashed sections', () => {
+    const result = textures(
+        line([0, 0, 0, 0]),
+        [
+            [0.3, 'paved', 'local'],
+            [0.7, 'gravel', 'track'],
+            [1, 'paved', 'local'],
+        ],
+        'ground',
+    )
+    expect(result.features.map(f => f.properties?.pattern)).toEqual([0, 2, 0])
+    expect(result.legend.map(l => l.pattern)).toEqual([0, 2])
+})
