@@ -99,7 +99,7 @@ it('releases the preview when drawing past the start and keeps the narrower mous
 })
 
 it('only snaps a moved final waypoint with an intermediate stop', () => {
-    const { send, onMovePoint, onRemovePoint } = setup([[[0, 0]], [[0.01, 0]], [[0.02, 0]]])
+    const { send, onMovePoint } = setup([[[0, 0]], [[0.01, 0]], [[0.02, 0]]])
     for (const x of [100, 200]) {
         send('down', x)
         send('move', 8)
@@ -109,6 +109,10 @@ it('only snaps a moved final waypoint with an intermediate stop', () => {
         [1, [0.0008, 0]],
         [2, [0, 0]],
     ])
+})
+
+it('preserves start removal on a two-point route', () => {
+    const { send, onRemovePoint } = setup([[[0, 0]], [[0.01, 0]]])
     send('down', 0)
     send('up', 0)
     expect(onRemovePoint).toHaveBeenCalledWith(0)
@@ -130,4 +134,62 @@ it('does not collapse a short mark or commit a two-finger pan', () => {
     send('up', 50, 0, 'touch', 2)
     send('up', 10, 0, 'touch')
     expect(onStroke).toHaveBeenCalledTimes(1)
+})
+
+const openLoop: Stroke[] = [[[0, 0]], [[0.01, 0]], [[0.01, 0.01]]]
+it.each([
+    ['mouse', 0],
+    ['mouse', 17],
+    ['touch', 0],
+    ['touch', 35],
+] as const)('closes on a %s tap %i pixels from the start without dragging', (type, x) => {
+    const { send, onStroke, onRemovePoint } = setup(openLoop)
+    send('down', x, 0, type)
+    send('up', x, 0, type)
+    expect(onStroke.mock.calls).toEqual([[[[0, 0]]]])
+    expect(onRemovePoint).not.toHaveBeenCalled()
+})
+
+it('closes a freehand line when tapping the offset road pin', () => {
+    const { send, onStroke } = setup(
+        [
+            [
+                [0, 0],
+                [0.01, 0],
+                [0.01, 0.01],
+            ],
+        ],
+        [
+            [0.005, 0, 10],
+            [0.01, 0.01, 10],
+        ],
+    )
+    send('down', 50)
+    send('up', 50)
+    expect(onStroke).toHaveBeenCalledWith([[0, 0]])
+})
+
+it('reopens a loop on a second tap and respects other waypoint hits', () => {
+    const { send, onStroke, onRemovePoint } = setup([...openLoop, [[0, 0]]])
+    send('down', 0)
+    send('up', 0)
+    expect(onRemovePoint).toHaveBeenCalledWith(3)
+    expect(onStroke).not.toHaveBeenCalled()
+})
+
+it('keeps new points outside the snap area and allows removal of adjacent stops', () => {
+    const { send, onStroke, onRemovePoint } = setup([...openLoop, [[0.0016, 0]]])
+    send('down', 16)
+    send('up', 16)
+    expect(onRemovePoint).toHaveBeenCalledWith(3)
+    send('down', -30)
+    send('up', -30)
+    expect(onStroke.mock.calls).toEqual([[[[-0.003, 0]]]])
+})
+
+it('closes even when zoomed out to a compact loop', () => {
+    const { send, onStroke } = setup([[[0, 0]], [[0.004, 0]], [[0.004, 0.004]]])
+    send('down', 0, 0, 'touch')
+    send('up', 0, 0, 'touch')
+    expect(onStroke).toHaveBeenCalledWith([[0, 0]])
 })

@@ -7,6 +7,8 @@ import { bendFreehandStrokes, isFreehand, routeInsertIndex, type Stroke } from '
 const TAP_PIXELS = { mouse: 6, touch: 14 }
 /** how close to a point counts as touching it */
 const GRAB_PIXELS = { mouse: 12, touch: 22 }
+/** Closing a loop should be easier than grabbing a specific waypoint. */
+const LOOP_PIXELS = { mouse: 19, touch: 38 }
 /** how close to the yellow route line counts as grabbing it to insert a via point */
 const ROUTE_GRAB_PIXELS = { mouse: 10, touch: 18 }
 
@@ -54,7 +56,7 @@ export interface DrawingCallbacks {
 
 /**
  * Freehand drawing with mouse, pen or one finger. Right-click drag pans the map (no 3D rotate).
- * Tapping a point or the end of a line removes it, dragging a point moves it, and dragging
+ * Tapping near the start closes an open loop. Other taps on points remove them. Dragging
  * directly on the yellow route line inserts/moves a via point (or bends a freehand route).
  * A second finger or holding Space pans the map instead.
  */
@@ -107,20 +109,31 @@ export function attachDrawing(
         return [lng, lat]
     }
     // Hit the visible road pin or the original sketch, but always store the exact sketch start.
-    const loopTarget = (e: PointerEvent, pt: Point2): Point2 | null => {
+    const loopTarget = (e: PointerEvent, pt: Point2, tap = false): Point2 | null => {
         const { strokes, route } = latest.current
         const start = strokes[0]?.[0] ?? stroke[0]
-        const radius = e.pointerType === 'touch' ? GRAB_PIXELS.touch : GRAB_PIXELS.mouse
+        const radius = e.pointerType === 'touch' ? LOOP_PIXELS.touch : LOOP_PIXELS.mouse
         const distance = (a: Point2, b: Point2) => m.project(a).dist(m.project(b))
-        const near = (p: Point2) => distance(p, pt) <= radius && metres(p, pt) <= 400
+        const near = (p: Point2) => distance(p, pt) <= radius && metres(p, pt) <= 800
         const pin = route?.[0]
         if (!near(start) && !(pin && near([pin[0], pin[1]]))) return null
+        if (tap) return start
         // A short mark must not collapse into its own start. Ignore the point being moved.
-        const away = (p: Point2) => distance(start, p) > 2 * radius
+        const away = (p: Point2) => distance(start, p) > 2 * GRAB_PIXELS[e.pointerType === 'touch' ? 'touch' : 'mouse']
         const moving = strokes[grabbed]?.length === 1
         if (strokes.some((s, i) => (!moving || i !== grabbed) && s.some(away))) return start
         if (moving || !stroke.some(away)) return null
         return start
+    }
+    const tapTarget = (e: PointerEvent, pt: Point2, hit: number) => {
+        const { strokes, mode } = latest.current
+        if (!drawing.current || mode !== 'draw' || hit > 0) return null
+        // Keep ordinary point removal while the user is still setting up a route.
+        if (strokes.length < 3 && !isFreehand(strokes)) return null
+        const first = strokes[0]?.[0]
+        const last = strokes.at(-1)?.at(-1)
+        if (!first || !last || (first[0] === last[0] && first[1] === last[1])) return null
+        return hit === 0 && !isFreehand(strokes) ? first : loopTarget(e, pt, true)
     }
     const previewEnd = (e: PointerEvent, pt: Point2) => {
         const target = loopTarget(e, pt)
@@ -219,8 +232,13 @@ export function attachDrawing(
             return
         }
         if (!origin && e.pointerType === 'mouse' && e.target === m.getCanvas()) {
-            const onPin = pointAt(e) >= 0
-            if (onPin) {
+            const hit = pointAt(e)
+            const target = tapTarget(e, toPoint(e), hit)
+            if (target) {
+                const pin = latest.current.route?.[0]
+                setRouteHover(pin ? [pin[0], pin[1]] : target, true)
+                m.getCanvas().style.cursor = 'pointer'
+            } else if (hit >= 0) {
                 setRouteHover(null)
                 m.getCanvas().style.cursor = 'grab'
             } else if (hitRouteLine(e) && latest.current.route?.length) {
@@ -282,6 +300,7 @@ export function attachDrawing(
         const routeDrag = dragged ? grabbedRoute : null
         const { mode, onStroke, onTap, onSelect, onRemovePoint, onMovePoint, onDragRoute } = latest.current
         if (e.type === 'pointercancel') return cancel()
+        const close = !dragged && tapTarget(e, done[0], point)
         const movingEnd = point > 0 && point === latest.current.strokes.length - 1
         const end =
             dragged && drawing.current && !routeDrag && (point < 0 || movingEnd) ? loopTarget(e, toPoint(e)) : null
@@ -291,7 +310,8 @@ export function attachDrawing(
         origin = null
         stroke = []
         far = false
-        if (point >= 0 && drawing.current) {
+        if (close) onStroke([close])
+        else if (point >= 0 && drawing.current) {
             if (dragged) onMovePoint(point, end ?? toPoint(e))
             else onRemovePoint(point)
         } else if (routeDrag && drawing.current && onDragRoute) {
