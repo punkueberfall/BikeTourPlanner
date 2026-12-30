@@ -284,9 +284,9 @@ export default function MapView(props: Props) {
                 type: 'circle',
                 source: 'route-hover',
                 paint: {
-                    'circle-radius': 7,
+                    'circle-radius': ['case', ['==', ['get', 'snapped'], true], 16, 7],
                     'circle-color': '#fff',
-                    'circle-stroke-color': '#0d3b45',
+                    'circle-stroke-color': ['case', ['==', ['get', 'snapped'], true], '#00a396', '#0d3b45'],
                     'circle-stroke-width': 3,
                 },
             })

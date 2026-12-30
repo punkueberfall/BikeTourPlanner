@@ -66,6 +66,7 @@ export function attachDrawing(
     const element = m.getCanvasContainer()
     const pointers = new Set<number>()
     let stroke: Stroke = []
+    let snapFrom = -1
     let origin: { x: number; y: number } | null = null
     let far = false
     /** index of the stroke whose point or pin is under the pointer */
@@ -76,12 +77,14 @@ export function attachDrawing(
     let rightPan: { id: number; x: number; y: number } | null = null
     let hoverVisible = false
 
-    const setRouteHover = (pt: Point2 | null) => {
+    const setRouteHover = (pt: Point2 | null, snapped = false) => {
         if (!pt && !hoverVisible) return
         hoverVisible = !!pt
         const src = m.getSource('route-hover') as GeoJSONSource | undefined
         src?.setData(
-            collection(pt ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: pt } }] : []),
+            collection(
+                pt ? [{ type: 'Feature', properties: { snapped }, geometry: { type: 'Point', coordinates: pt } }] : [],
+            ),
         )
     }
 
@@ -102,6 +105,28 @@ export function attachDrawing(
         const box = element.getBoundingClientRect()
         const { lng, lat } = m.unproject([e.clientX - box.left, e.clientY - box.top])
         return [lng, lat]
+    }
+    // Hit the visible road pin or the original sketch, but always store the exact sketch start.
+    const loopTarget = (e: PointerEvent, pt: Point2): Point2 | null => {
+        const { strokes, route } = latest.current
+        const start = strokes[0]?.[0] ?? stroke[0]
+        const radius = e.pointerType === 'touch' ? GRAB_PIXELS.touch : GRAB_PIXELS.mouse
+        const distance = (a: Point2, b: Point2) => m.project(a).dist(m.project(b))
+        const near = (p: Point2) => distance(p, pt) <= radius && metres(p, pt) <= 400
+        const pin = route?.[0]
+        if (!near(start) && !(pin && near([pin[0], pin[1]]))) return null
+        // A short mark must not collapse into its own start. Ignore the point being moved.
+        const away = (p: Point2) => distance(start, p) > 2 * radius
+        const moving = strokes[grabbed]?.length === 1
+        if (strokes.some((s, i) => (!moving || i !== grabbed) && s.some(away))) return start
+        if (moving || !stroke.some(away)) return null
+        return start
+    }
+    const previewEnd = (e: PointerEvent, pt: Point2) => {
+        const target = loopTarget(e, pt)
+        const pin = latest.current.route?.[0]
+        setRouteHover(target && pin ? [pin[0], pin[1]] : target, !!target)
+        return target ?? pt
     }
     const pointAt = (e: PointerEvent): number => {
         if (!drawing.current) return -1
@@ -175,6 +200,7 @@ export function attachDrawing(
         far = false
         const pt = toPoint(e)
         stroke = [pt]
+        snapFrom = -1
         grabbed = pointAt(e)
         grabbedRoute = null
         if (grabbed < 0 && hitRouteLine(e)) {
@@ -213,9 +239,11 @@ export function attachDrawing(
         const { strokes } = latest.current
         // dragging from the end of a line draws on
         if (strokes[grabbed]?.length === 1) {
+            const pt = toPoint(e)
+            const end = grabbed === strokes.length - 1 && grabbed > 0 ? previewEnd(e, pt) : pt
             showStrokes(
                 m,
-                strokes.map((s, i) => (i === grabbed ? [toPoint(e)] : s)),
+                strokes.map((s, i) => (i === grabbed ? [end] : s)),
             )
             return
         }
@@ -230,8 +258,13 @@ export function attachDrawing(
             }
             return
         }
-        stroke.push(toPoint(e))
-        showStrokes(m, [...strokes, stroke])
+        const pt = toPoint(e)
+        const end = previewEnd(e, pt)
+        // Keep raw samples when passing through the start, trim only the final jitter on release.
+        if (end === pt) snapFrom = -1
+        else if (snapFrom < 0) snapFrom = stroke.length
+        stroke.push(pt)
+        showStrokes(m, [...strokes, snapFrom < 0 ? stroke : [...stroke.slice(0, snapFrom), end]])
     }
     const up = (e: PointerEvent) => {
         if (rightPan && e.pointerId === rightPan.id) {
@@ -249,13 +282,17 @@ export function attachDrawing(
         const routeDrag = dragged ? grabbedRoute : null
         const { mode, onStroke, onTap, onSelect, onRemovePoint, onMovePoint, onDragRoute } = latest.current
         if (e.type === 'pointercancel') return cancel()
+        const movingEnd = point > 0 && point === latest.current.strokes.length - 1
+        const end =
+            dragged && drawing.current && !routeDrag && (point < 0 || movingEnd) ? loopTarget(e, toPoint(e)) : null
+        setRouteHover(null)
         grabbed = -1
         grabbedRoute = null
         origin = null
         stroke = []
         far = false
         if (point >= 0 && drawing.current) {
-            if (dragged) onMovePoint(point, toPoint(e))
+            if (dragged) onMovePoint(point, end ?? toPoint(e))
             else onRemovePoint(point)
         } else if (routeDrag && drawing.current && onDragRoute) {
             onDragRoute(routeDrag.origin, toPoint(e))
@@ -274,7 +311,13 @@ export function attachDrawing(
             if (mode === 'pick' && hit) onSelect(Number(hit.properties.index))
             else if (mode === 'pick') onTap(done[0])
             else if (drawing.current) onStroke(done)
-        } else if (drawing.current && done.length > 1) onStroke(done)
+        } else if (drawing.current && done.length > 1) {
+            if (end) {
+                if (snapFrom >= 0) done.length = snapFrom
+                done.push(end)
+            } else if (snapFrom >= 0) done.push(toPoint(e))
+            onStroke(done)
+        }
     }
 
     // typing a space or pressing a focused button must keep working
