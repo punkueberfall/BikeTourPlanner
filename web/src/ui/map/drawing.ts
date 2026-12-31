@@ -48,6 +48,7 @@ export interface DrawingCallbacks {
     stops?: Stop[]
     onStroke: (stroke: Stroke) => void
     onTap: (point: Point2) => void
+    onReopen?: (stroke: Stroke) => void
     onRemovePoint: (index: number) => void
     onMovePoint: (index: number, to: Point2) => void
     onDragRoute?: (origin: Point2, to: Point2) => void
@@ -70,7 +71,7 @@ export function attachDrawing(
     const pointers = new Set<number>()
     let stroke: Stroke = []
     let snapFrom = -1
-    let origin: { x: number; y: number } | null = null
+    let origin: { x: number; y: number; strokes: Stroke[]; pattern: number | null } | null = null
     let far = false
     /** index of the stroke whose point or pin is under the pointer */
     let grabbed = -1
@@ -219,7 +220,7 @@ export function attachDrawing(
             return
         }
         if (e.button !== 0) return
-        origin = { x: e.clientX, y: e.clientY }
+        origin = { x: e.clientX, y: e.clientY, strokes: latest.current.strokes, pattern: patternAt(e) }
         far = false
         const pt = toPoint(e)
         stroke = [pt]
@@ -265,6 +266,7 @@ export function attachDrawing(
             }
         }
         if (!origin || pointers.size !== 1) return
+        if (origin.strokes !== latest.current.strokes) return cancel()
         far ||=
             Math.hypot(e.clientX - origin.x, e.clientY - origin.y) >
             TAP_PIXELS[e.pointerType === 'touch' ? 'touch' : 'mouse']
@@ -309,6 +311,8 @@ export function attachDrawing(
         pointers.delete(e.pointerId)
         if (pointers.size === 0 && drawing.current) m.dragPan.disable()
         if (multi || !origin) return
+        if (origin.strokes !== latest.current.strokes) return cancel()
+        const initialPattern = origin.pattern
         const done = stroke
         const dragged = far
         const point = far && latest.current.strokes[grabbed]?.length !== 1 ? -1 : grabbed
@@ -328,7 +332,15 @@ export function attachDrawing(
         if (close) onStroke([close])
         else if (point >= 0 && drawing.current) {
             if (dragged) onMovePoint(point, end ?? toPoint(e))
-            else onRemovePoint(point)
+            else {
+                const { strokes, onReopen } = latest.current
+                const line = strokes[point]
+                const last = line?.at(-1)
+                if (!last) return
+                if (strokes.length === 1 && line.length > 2 && last[0] === line[0][0] && last[1] === line[0][1]) {
+                    onReopen?.(line.slice(0, -1))
+                } else onRemovePoint(point)
+            }
         } else if (routeDrag && drawing.current && onDragRoute) {
             onDragRoute(routeDrag.origin, toPoint(e))
         } else if (!dragged) {
@@ -343,7 +355,7 @@ export function attachDrawing(
                       { layers: ['alternatives'] },
                   )[0]
                 : undefined
-            const pattern = patternAt(e)
+            const pattern = initialPattern ?? patternAt(e)
             if (pattern !== null) textures?.current?.select(pattern)
             else if (mode === 'pick' && hit) onSelect(Number(hit.properties.index))
             else if (mode === 'pick') onTap(done[0])

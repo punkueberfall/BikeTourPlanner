@@ -49,6 +49,62 @@ async function usable(path, min, max) {
     }
 }
 
+// Startup and on-demand repairs share the same sidecar. A token distinguishes a
+// restarted container (often PID 1 again) from a repair still running in this process.
+const activeRepairs = new Set()
+
+async function reclaimRepair(lock) {
+    const info = await lstat(lock)
+    if (!info.isDirectory()) return
+    const entries = await readdir(lock)
+    if (!entries.length) {
+        // Older versions used an empty directory. Allow time for owner creation.
+        if (Date.now() - info.mtimeMs > MAX_AGE) await rmdir(lock)
+        return
+    }
+    const token = entries[0]
+    const match = /^owner-(\d+)-[a-f0-9]{32}$/.exec(token)
+    if (entries.length !== 1 || !match || activeRepairs.has(token)) return
+    const pid = Number(match[1])
+    if (pid !== process.pid) {
+        try {
+            process.kill(pid, 0)
+            return
+        } catch (e) {
+            if (e.code !== 'ESRCH') return
+        }
+    }
+    // Never recursively delete a lock. A new owner cannot reuse the stale token.
+    await rmdir(join(lock, token))
+    await rmdir(lock)
+}
+
+async function repair(part, target, min, max) {
+    const lock = target + '.repair'
+    const token = 'owner-' + process.pid + '-' + randomUUID().replaceAll('-', '')
+    const owner = join(lock, token)
+    try {
+        await mkdir(lock)
+    } catch (e) {
+        if (e.code !== 'EEXIST') throw e
+        await reclaimRepair(lock)
+        await mkdir(lock)
+    }
+    activeRepairs.add(token)
+    try {
+        await mkdir(owner)
+        try {
+            if ((await readdir(lock)).length !== 1) throw new Error('Concurrent tile repair')
+            if (!(await usable(target, min, max))) await rename(part, target)
+        } finally {
+            await rmdir(owner)
+        }
+    } finally {
+        activeRepairs.delete(token)
+        await rmdir(lock)
+    }
+}
+
 // A concurrent winner owns the final name. Only repair an invalid existing file
 // under an exclusive directory lock, after checking it again. Never move a good tile aside.
 async function publish(part, target, min, max) {
@@ -59,13 +115,7 @@ async function publish(part, target, min, max) {
         if (err.code !== 'EEXIST') throw err
     }
     if (await usable(target, min, max)) return
-    const lock = target + '.repair'
-    await mkdir(lock)
-    try {
-        if (!(await usable(target, min, max))) await rename(part, target)
-    } finally {
-        await rmdir(lock)
-    }
+    await repair(part, target, min, max)
 }
 
 /**
@@ -197,14 +247,20 @@ export function createTileManager({
         try {
             const entries = await readdir(segmentsDir)
             const rd5 = entries.filter(f => f.endsWith('.rd5')).sort()
+            const tiles = []
             let totalBytes = 0
             for (const f of rd5) {
-                const s = await stat(join(segmentsDir, f)).catch(() => null)
-                if (s) totalBytes += s.size
+                const path = join(segmentsDir, f)
+                if (!isValidTile(f.slice(0, -4)) || !(await usable(path, minTileBytes, maxTileBytes).catch(() => false))) continue
+                const s = await stat(path).catch(() => null)
+                if (s) {
+                    tiles.push(f.slice(0, -4))
+                    totalBytes += s.size
+                }
             }
             return {
                 enabled,
-                tiles: rd5.map(f => f.slice(0, -4)),
+                tiles,
                 downloading: [...inFlight.keys()],
                 totalBytes,
             }

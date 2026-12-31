@@ -1,3 +1,4 @@
+import { isDate } from './tourContract'
 import { type Walk, metres, type Point3, type Route } from './routing'
 
 const escapeXml = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -39,7 +40,7 @@ function pointDate(point: Element): string | null {
     // Route points can have a planned schedule and metadata can date the export.
     if (point.localName !== 'trkpt') return null
     const raw = childrenNamed(point, 'time')[0]?.textContent?.trim()
-    if (!raw) return null
+    if (!isDate(raw)) return null
     const time = new Date(raw)
     return Number.isNaN(time.getTime()) ? null : localDate(time)
 }

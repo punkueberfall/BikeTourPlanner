@@ -66,6 +66,7 @@ interface Props {
     onAddFocusPoint?: (point: Point2) => void
     onStroke: (stroke: Stroke) => void
     onTap: (point: Point2) => void
+    onReopen?: (stroke: Stroke) => void
     onRemovePoint: (index: number) => void
     onMovePoint: (index: number, to: Point2) => void
     onDragRoute?: (origin: Point2, to: Point2) => void

@@ -146,7 +146,21 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
                     syncAgain.current = true
                     return
                 }
-                const res = await syncWithServer(payload, overrideToken ?? tokenRef.current, owner, signal)
+                // Bind the original database before any follow-up request. Even if that upload
+                // fails, a different session must never inherit the first user's local data.
+                const res = await syncWithServer(payload, overrideToken ?? tokenRef.current, owner, signal, user => {
+                    if (
+                        signal.aborted ||
+                        accountChanged() ||
+                        (accountKey(user) !== account && localStorage.getItem('first-sync-user'))
+                    )
+                        return false
+                    saveSyncUser(user)
+                    if (loadSyncUser() !== user || accountKey() !== account) return false
+                    adopted.current = { owner: user, account }
+                    setSettings(loadSettings(user))
+                    return true
+                })
                 if (signal.aborted) return
                 // first of all: an answer to an account that another tab has left says nothing about the current one
                 if (accountChanged()) {
@@ -177,14 +191,6 @@ export function useSync({ settings, setSettings, setTours, notify }: SyncDeps) {
                 if (res.status === 'error') {
                     setStatus(s => ({ ...s, mode: res.offline ? 'offline' : 'error', message: res.message }))
                     return
-                }
-                if (res.user && !owner) {
-                    saveSyncUser(res.user)
-                    if (loadSyncUser() !== res.user) {
-                        await showCurrentAccount()
-                        return
-                    }
-                    setSettings(loadSettings(res.user))
                 }
                 // Re-merge against latest local IDB in case user edited mid-flight, bound to this sync's account
                 const user = owner || res.user || ''

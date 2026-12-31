@@ -1,3 +1,5 @@
+import { hashText, separatePlans } from './tourContract'
+export { hashText } from './tourContract'
 import { withTimeout } from './routing'
 import { isDate, isSafeKey, isTour, tourLabel, type Tour } from './store'
 
@@ -72,20 +74,6 @@ export function parseSyncPayload(raw: unknown): SyncPayload | null {
     }
 }
 
-/** Tells versions of a tour apart (cyrb53); there is no crypto.subtle over plain HTTP. Same code in nas/sync.mjs. */
-export const hashText = (text: string) => {
-    let a = 0xdeadbeef
-    let b = 0x41c6ce57
-    for (let i = 0; i < text.length; i++) {
-        const c = text.charCodeAt(i)
-        a = Math.imul(a ^ c, 2654435761)
-        b = Math.imul(b ^ c, 1597334677)
-    }
-    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
-    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
-    return (b >>> 0).toString(36) + (a >>> 0).toString(36)
-}
-
 const tourTimestamp = (t: Tour) => t.updatedAt ?? t.createdAt
 
 /** For each day the side that changed it last decides; without a recorded change a ride on either side counts. */
@@ -126,7 +114,11 @@ export interface AddedCount {
 export function addTours(stored: Tour[], incoming: Tour[], deleted: Record<string, string>, now: string) {
     const byId = new Map(stored.map(t => [t.id, t]))
     const count: AddedCount = { added: 0, merged: 0, same: 0 }
-    for (const t of incoming) {
+    for (const incomingTour of incoming) {
+        const one = new Map([[incomingTour.id, incomingTour]])
+        separatePlans(one, byId, isTour)
+        const t = one.values().next().value
+        if (!t) continue
         const old = byId.get(t.id)
         const deletedAt = Object.hasOwn(deleted, t.id) ? deleted[t.id] : undefined
         const timestamp = deletedAt === undefined ? NaN : Date.parse(deletedAt)
@@ -156,6 +148,7 @@ export function mergeSync(
 ): SyncPayload {
     const localMap = new Map(local.tours.map(t => [t.id, t]))
     const remoteMap = new Map(remote.tours.map(t => [t.id, t]))
+    separatePlans(localMap, remoteMap, isTour, local.deleted, remote.deleted)
     const ids = new Set([
         ...localMap.keys(),
         ...remoteMap.keys(),
@@ -223,6 +216,7 @@ export async function syncWithServer(
     token = '',
     owner = '',
     signal?: AbortSignal,
+    identify?: (user: string) => boolean,
 ): Promise<SyncResult> {
     const skipped: Tour[] = []
     const tours: Tour[] = []
@@ -240,11 +234,15 @@ export async function syncWithServer(
     const conflicts = new Set<string>()
     let mine = { ...local, tours, deleted }
     let upload: Tour[] = []
+    let expected = owner
     const sent = new Set<string>()
     for (;;) {
         const known = Object.fromEntries(mine.tours.map(t => [t.id, hashText(JSON.stringify(t))]))
-        const result = await post({ ...mine, tours: upload, known }, token, owner, signal)
+        const result = await post({ ...mine, tours: upload, known }, token, expected, signal)
         if (result.status !== 'ok') return result
+        if (!expected && result.user && identify && !identify(result.user))
+            return { status: 'error', message: 'Sync-Konto konnte nicht übernommen werden.', offline: false }
+        if (result.user) expected = result.user
         const { need, ...theirs } = result.payload
         const stored = new Map(theirs.tours.map(t => [t.id, JSON.stringify(t)]))
         mine = mergeSync(mine, theirs, Date.now(), conflicts)
@@ -252,7 +250,12 @@ export async function syncWithServer(
         let size = 0
         for (const t of mine.tours) {
             // a server from before the hashes names nothing, but answers with everything it has
-            if (conflicts.has(t.id) || blockedIds.has(t.id) || sent.has(t.id) || (need && !need.includes(t.id)))
+            if (
+                conflicts.has(t.id) ||
+                blockedIds.has(t.id) ||
+                sent.has(t.id) ||
+                (need && Object.hasOwn(known, t.id) && !need.includes(t.id))
+            )
                 continue
             const text = JSON.stringify(t)
             if (text === stored.get(t.id)) continue
@@ -307,6 +310,8 @@ async function post(
     }
     const user = response.headers?.get('X-Sync-User')?.trim() || undefined
     if (owner && user && user !== owner) return { status: 'other-user', user }
+    if (owner && !user && (response.ok || response.status === 409))
+        return { status: 'error', message: 'Sync-Konto konnte nicht bestätigt werden.', offline: false }
     if (response.status === 404 || response.status === 405) return { status: 'unavailable' }
     if (response.status === 401 || response.status === 403)
         return { status: 'unauthorized', message: 'Sync-Token fehlt oder ist ungültig.' }

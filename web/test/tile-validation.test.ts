@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, utimesSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -170,3 +170,30 @@ it('shares an active startup transfer with a route request', async () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1)
     expect(readFileSync(join(dir, file))).toEqual(valid)
 })
+
+it.each(['legacy', 'restarted', 'fresh', 'other-owner'])(
+    'checks %s repair ownership and hides invalid maps',
+    async kind => {
+        const path = join(dir, file)
+        writeFileSync(path, 'x')
+        const lock = path + '.repair'
+        mkdirSync(lock)
+        if (kind === 'legacy') utimesSync(lock, new Date(0), new Date(0))
+        if (kind === 'restarted' || kind === 'other-owner') {
+            const pid = kind === 'restarted' ? process.pid : process.ppid
+            mkdirSync(join(lock, 'owner-' + pid + '-' + 'a'.repeat(32)))
+        }
+        const m = manager(async () => new Response(valid))
+        expect(await m.listTiles()).toMatchObject({ tiles: [], totalBytes: 0 })
+        if (kind === 'fresh' || kind === 'other-owner') {
+            expect(await m.ensureTile(tile)).toBe('error')
+            expect(readFileSync(path, 'utf8')).toBe('x')
+            expect(readdirSync(dir)).toContain(file + '.repair')
+        } else {
+            expect(await m.ensureTile(tile)).toBe('ok')
+            expect(readFileSync(path)).toEqual(valid)
+            expect(readdirSync(dir)).toEqual([file])
+            expect(await m.listTiles()).toMatchObject({ tiles: [tile], totalBytes: valid.length })
+        }
+    },
+)

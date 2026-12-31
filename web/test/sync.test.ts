@@ -168,6 +168,58 @@ describe('nas/sync.mjs HTTP sidecar', () => {
         return { dir, url, close }
     }
 
+    it('binds the first delta upload to the user who requested it even if the session changes', async () => {
+        const { url, close } = await listen({ trustCfHeaders: true })
+        const actual = fetch
+        const seen: (string | null)[] = []
+        vi.stubGlobal('fetch', (path: string, init: RequestInit) => {
+            seen.push(new Headers(init.headers).get('X-Sync-Expect'))
+            return actual(url.replace('/api/tours', path), {
+                ...init,
+                headers: {
+                    ...init.headers,
+                    'Cf-Access-Authenticated-User-Email': seen.length === 1 ? 'a@example.com' : 'b@example.com',
+                },
+            })
+        })
+        try {
+            expect(await syncWithServer({ version: 1, tours: [tour()], deleted: {} })).toEqual({
+                status: 'other-user',
+                user: 'b@example.com',
+            })
+            expect(seen).toEqual([null, 'a@example.com'])
+            expect(await syncWithServer({ version: 1, tours: [], deleted: {} })).toMatchObject({
+                status: 'ok',
+                payload: { tours: [] },
+            })
+        } finally {
+            close()
+        }
+    })
+
+    it('sends and retains both versions in one delta sync in either order', async () => {
+        for (const reverse of [false, true]) {
+            const { url, close } = await listen({ trustCfHeaders: false })
+            const actual = fetch
+            vi.stubGlobal('fetch', (path: string, init: RequestInit) => actual(url.replace('/api/tours', path), init))
+            const sync = (tours: Tour[]) => syncWithServer({ version: 1, tours, deleted: {} })
+            try {
+                const versions = [tour({ rides: ['2026-06-01'] }), tour({ route: route({ distance: 50000 }) })]
+                if (reverse) versions.reverse()
+                await sync([versions[0]])
+                const next = await sync([versions[1]])
+                if (next.status !== 'ok') throw Error('sync failed')
+                expect(next.payload.tours).toHaveLength(2)
+                expect(await sync([])).toMatchObject({
+                    status: 'ok',
+                    payload: { tours: expect.arrayContaining(next.payload.tours) },
+                })
+            } finally {
+                close()
+                vi.unstubAllGlobals()
+            }
+        }
+    })
     it('refuses the tours of another account and stores nothing', async () => {
         const { url, close } = await listen({ trustCfHeaders: true })
         const realFetch = fetch
@@ -661,3 +713,62 @@ describe('nas/sync.mjs HTTP sidecar', () => {
         }
     })
 })
+
+describe('offline replanning across devices', () => {
+    const payload = (t: Tour): SyncPayload => ({ version: 1, tours: [t], deleted: {} })
+    const ridden = payload(tour({ rides: ['2026-06-01'] }))
+    const plan = payload(tour({ updatedAt: '2026-06-02T00:00:00Z', route: route({ distance: 50000 }) }))
+    for (const [name, merge] of [
+        ['browser', mergeSync],
+        ['NAS', mergePayloads],
+    ] as const) {
+        it('preserves both routes and only counts the original distance on ' + name, () => {
+            const result: SyncPayload = merge(ridden, plan)
+            expect(result.tours).toHaveLength(2)
+            expect(result.tours.find(t => t.id === 'a')).toEqual(ridden.tours[0])
+            expect(result.tours.find(t => t.id !== 'a')).toMatchObject({ rides: [], route: { distance: 50000 } })
+            expect(result.tours.reduce((n, t) => n + t.rides.length * t.route.distance, 0)).toBe(10000)
+            for (const other of [plan, ridden, result]) {
+                expect(merge(result, other).tours).toEqual(expect.arrayContaining(result.tours))
+                expect(merge(other, result).tours).toHaveLength(2)
+            }
+            expect(merge(plan, ridden).tours).toEqual(expect.arrayContaining(result.tours))
+        })
+    }
+})
+
+it('does not resurrect a deleted replan under a generated ID', () => {
+    const old: SyncPayload = { version: 1, tours: [tour({ route: route({ distance: 50000 }) })], deleted: {} }
+    const newer: SyncPayload = {
+        version: 1,
+        tours: [tour({ rides: ['2026-06-01'], updatedAt: '2026-06-02' })],
+        deleted: { a: '2026-05-10' },
+    }
+    for (const merge of [mergeSync, mergePayloads]) expect(merge(old, newer).tours).toEqual(newer.tours)
+})
+it('restores a replan alongside the original ride even with duplicate IDs in a backup', () => {
+    const a = tour({ rides: ['2026-06-01'] })
+    const b = tour({ route: route({ distance: 50000 }) })
+    const first = addTours([], [a, b], {}, '2026-06-03')
+    expect(first.tours).toHaveLength(2)
+    expect(first.tours).toContainEqual(a)
+    expect(addTours(first.tours, [b], {}, '2026-06-04').tours).toHaveLength(2)
+})
+
+it.each(['alice@example.com', ''])(
+    'keeps the first confirmed identity for successive delta packets (%s)',
+    async user => {
+        const seen: (string | null)[] = []
+        const requested = [['one'], ['two'], []]
+        vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
+            seen.push(new Headers(init.headers).get('X-Sync-Expect'))
+            return Response.json(
+                { version: 1, tours: [], deleted: {}, need: requested.shift() },
+                { headers: user ? { 'X-Sync-User': user } : {} },
+            )
+        })
+        const r = await syncWithServer({ version: 1, tours: [tour({ id: 'one' }), tour({ id: 'two' })], deleted: {} })
+        expect(r.status).toBe('ok')
+        expect(seen).toEqual([null, user || null, user || null])
+    },
+)

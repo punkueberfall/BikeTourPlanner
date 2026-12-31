@@ -207,7 +207,10 @@ export function GuestGate({ children, initialKey }: { children: ReactNode; initi
     useEffect(() => {
         let current = true
         let sequence = 0
+        let redeeming = false
         async function check(key: string | null) {
+            if (key === null && redeeming) return
+            redeeming = key !== null
             const request = ++sequence
             try {
                 const res = await fetch('/api/guest/session', {
@@ -241,6 +244,8 @@ export function GuestGate({ children, initialKey }: { children: ReactNode; initi
             } catch {
                 if (current && request === sequence)
                     setError('Keine Verbindung. Bitte öffne den Einladungslink erneut, sobald du online bist.')
+            } finally {
+                if (request === sequence) redeeming = false
             }
         }
         void check(initialKey)

@@ -119,7 +119,7 @@ export function PointList({
         <ol className={`points ${canReorder ? 'points-sortable' : ''}`} aria-label="Gewählte Punkte">
             {strokes.map((stroke, i) => {
                 const [p] = stroke
-                const same = (s?: Stop) => s?.point[0] === p[0] && s.point[1] === p[1]
+                const same = (s?: Stop) => s?.point?.[0] === p[0] && s.point[1] === p[1]
                 // while a new route is on its way the order may differ, but the street names still hold
                 const stop = same(stops?.[i]) ? stops![i] : undefined
                 const line = stroke.length > 1
