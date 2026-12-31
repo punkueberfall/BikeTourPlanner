@@ -145,6 +145,8 @@ curl -fsS "http://localhost:${BIKETOUR_PORT:-8788}/api/health"
 
 Use the published port if you changed it. Keep the same Compose project name so the stack reuses `tours` and `tiles`. See [account migration](#security--configuration--sicherheit--konfiguration) before opening the updated app.
 
+**Tile recovery.** Run one sync sidecar per tile volume. A repair checks its owner on the next download attempt. Empty legacy `.rd5.repair` directories expire after 24 hours. If a region stays unavailable, check the sync logs, free space and volume permissions. Stop all writers before inspecting a lock manually. Preserve any unfamiliar contents and the original map. Restart the stack and retry the region. The region list excludes damaged or incomplete maps.
+
 ## 🇩🇪 Deutsch — Funktionen & Self-Hosting
 
 Ein kostenloser, datenschutzfreundlicher **Open-Source-Radroutenplaner zum Selbst-Hosten** — auf `main` mit lokalem **BRouter 1.7.11** für beliebige Regionen weltweit ohne Karten-Import, Freihand-Skizzenrouting, automatischer Routensuche nach Distanz & Höhenmetern, interaktivem Höhenpanorama, FTP-Fahrzeitmodell und installierbarer PWA. *(Die frühere GraphHopper-11-Version ist unverändert im Tag [`archive/graphhopper-v1.0`](https://github.com/punkueberfall/BikeTourPlanner/tree/archive/graphhopper-v1.0) archiviert.)*

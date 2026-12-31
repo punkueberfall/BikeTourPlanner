@@ -459,3 +459,41 @@ describe('UI component flows', () => {
         expect(document.activeElement?.getAttribute('aria-label')).toContain('Start (A)')
     })
 })
+
+it('keeps a pending guest invitation ahead of passive status checks, then honours revocation', async () => {
+    const { GuestGate } = await import('../src/ui/Guests')
+    const pending = Promise.withResolvers<Response>()
+    const fetcher = vi
+        .fn()
+        .mockReturnValueOnce(pending.promise)
+        .mockResolvedValue(new Response(null, { status: 403 }))
+    vi.stubGlobal('fetch', fetcher)
+    await act(async () => root.render(<GuestGate initialKey="test">Planer</GuestGate>))
+    const refresh = () => document.dispatchEvent(new Event('visibilitychange'))
+    await act(async () => {
+        refresh()
+    })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    await act(async () => pending.resolve(Response.json({ expires: Date.now() + 60000 })))
+    expect(host.textContent).toContain('Planer')
+    await act(async () => {
+        refresh()
+    })
+    expect(host.textContent).toContain('gültigen Einladungslink')
+})
+
+it('opens a restored stop by name and tolerates missing coordinates in a legacy local record', async () => {
+    const { parseBackup, toBackup } = await import('../src/lib/store')
+    const [restored] = parseBackup(
+        toBackup([tour({ route: route({ stops: [{ point: [15, 47], name: 'Graz', at: 0 }] }) })]),
+    )
+    const render = () =>
+        act(() => {
+            root.render(<PointList strokes={restored.strokes} stops={restored.route.stops} onRemove={vi.fn()} />)
+        })
+    render()
+    expect(host.textContent).toContain('Graz')
+    restored.route.stops = [{} as NonNullable<typeof restored.route.stops>[number]]
+    render()
+    expect(host.textContent).toContain('Start')
+})

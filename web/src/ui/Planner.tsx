@@ -213,6 +213,7 @@ export default function Planner({ planner, settings, onSettings, dark, isSaved, 
     }
 
     const remove = (index: number) => {
+        if (!state.strokes[index]) return
         const line = state.strokes[index].length > 1
         planner.removePoint(index)
         if (line) notify('Linie entfernt.', { label: 'Rückgängig', run: planner.undo })
@@ -471,6 +472,7 @@ export default function Planner({ planner, settings, onSettings, dark, isSaved, 
                         onClearFocus={clearFocus}
                         onAddFocusPoint={pt => planner.addStroke([pt])}
                         onStroke={planner.addStroke}
+                        onReopen={planner.reopen}
                         onRemovePoint={remove}
                         onMovePoint={planner.movePoint}
                         onDragRoute={planner.dragRoute}

@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { deduplicateApproaches, type ClimbApproach } from '../src/lib/approaches'
+import { vi, describe, expect, it } from 'vitest'
+import { findApproaches, deduplicateApproaches, type ClimbApproach } from '../src/lib/approaches'
 import { isPassFeature } from '../src/lib/places'
+import * as routing from '../src/lib/routing'
+import { route } from './helpers'
 
 describe('climb approaches & pass detection', () => {
     it('detects passes, saddles, peaks and pass-like names', () => {
@@ -42,4 +44,28 @@ describe('climb approaches & pass detection', () => {
         const kept = deduplicateApproaches([northPartial, southSide, northFull])
         expect(kept.map(a => a.gain)).toEqual([310, 260])
     })
+})
+
+it('distinguishes a failed search, a flat area, partial results and cancellation', async () => {
+    const fetch = vi.spyOn(routing, 'fetchRoute').mockRejectedValue(new Error('offline'))
+    try {
+        const search = (signal?: AbortSignal) => findApproaches([15, 47], 'tour', 'any', signal)
+        await expect(search()).rejects.toThrow()
+        expect(fetch).toHaveBeenCalledTimes(6)
+        fetch.mockResolvedValue(route())
+        expect(await search()).toEqual([])
+        fetch.mockRejectedValue(new Error('offline')).mockResolvedValueOnce(
+            route({
+                distance: 1000,
+                coords: [
+                    [15, 46.99, 300],
+                    [15, 47, 500],
+                ],
+            }),
+        )
+        expect(await search()).toHaveLength(1)
+        await expect(search(AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' })
+    } finally {
+        fetch.mockRestore()
+    }
 })

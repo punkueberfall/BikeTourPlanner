@@ -1037,3 +1037,23 @@ it('preserves a concurrent newer marker after the delete transaction', async () 
     expect(await loadDeletedTours()).toEqual(newer)
     expect(app.current.toasts.some(t => t.action)).toBe(false)
 })
+
+it('reserves the original database for the first confirmed owner even when the upload sees a new user', async () => {
+    await changeTours(() => [tour({ id: 'first-account' })])
+    const fetch = syncServer('second')
+    fetch.mockResolvedValueOnce(
+        Response.json(
+            { version: 1, tours: [], deleted: {}, need: ['first-account'] },
+            { headers: { 'X-Sync-User': 'first' } },
+        ),
+    )
+    const app = mount(useApp)
+    await until(() => expect(app.current.sync.status.mode).toBe('ok'))
+    expect(localStorage.getItem('first-sync-user')).toBe('first')
+    expect(loadSyncUser()).toBe('second')
+    expect(app.current.tours).toEqual([])
+    expect(new Headers(fetch.mock.calls[1][1]?.headers).get('X-Sync-Expect')).toBe('first')
+    const last = JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))
+    expect(last.known).not.toHaveProperty('first-account')
+    expect((await loadTours('')).map(t => t.id)).toEqual(['first-account'])
+})

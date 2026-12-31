@@ -1,3 +1,5 @@
+import { isDate, isDay, validStops, sameRoute } from './tourContract'
+export { isDate, sameRoute } from './tourContract'
 import type { WaysId } from './rideTypes'
 import type { Point2, Route } from './routing'
 import type { Stroke } from './sketch'
@@ -218,22 +220,6 @@ export async function changeTours(
     })
 }
 
-/** Same totals and every point within about a metre: equal endpoints and totals do not tell two paths apart. */
-export function sameRoute(a: Route, b: Route): boolean {
-    if (a === b) return true
-    return (
-        Math.round(a.distance) === Math.round(b.distance) &&
-        Math.round(a.ascend) === Math.round(b.ascend) &&
-        a.coords.length === b.coords.length &&
-        a.coords.every(
-            (p, i) =>
-                Math.abs(p[0] - b.coords[i][0]) < 1e-5 &&
-                Math.abs(p[1] - b.coords[i][1]) < 1e-5 &&
-                Math.abs(p[2] - b.coords[i][2]) < 1, // elevation in metres
-        )
-    )
-}
-
 /**
  * Puts a saved plan into the list. It replaces the tour `tourId`, unless that one was ridden and the route differs:
  * a ridden tour is history, so the plan is then added as a new tour and the statistics stay true.
@@ -263,7 +249,6 @@ const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isNonNeg = (v: unknown): v is number => isNumber(v) && v >= 0
-export const isDate = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /^\d{4}-\d\d-\d\d/.test(v)
 export const isSafeKey = (k: string) => k.length > 0 && k.length <= 160 && !FORBIDDEN_KEYS.has(k)
 const isLonLat = (p: unknown): p is Point2 =>
     Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90
@@ -293,7 +278,7 @@ export function isTour(t: unknown): t is Tour {
     )
         return false
     if (t.ways !== undefined && (typeof t.ways !== 'string' || !WAYS_SET.has(t.ways))) return false
-    if (!Array.isArray(t.rides) || t.rides.length > 2000 || !t.rides.every(isDate)) return false
+    if (!Array.isArray(t.rides) || t.rides.length > 2000 || !t.rides.every(isDay)) return false
     if (t.rideChanges !== undefined && !isStringRecord(t.rideChanges, 4000, isDate)) return false
     if (
         !Array.isArray(t.strokes) ||
@@ -301,10 +286,12 @@ export function isTour(t: unknown): t is Tour {
         !t.strokes.every(s => Array.isArray(s) && s.length <= 50_000 && s.every(isLonLat))
     )
         return false
+    if (isRecord(t.rideChanges) && !Object.keys(t.rideChanges).every(isDay)) return false
     const r = t.route
     if (!isRecord(r)) return false
     const { distance } = r
     if (!isNonNeg(distance) || !isNonNeg(r.ascend) || !isNonNeg(r.descend)) return false
+    if (!validStops(r.stops, distance)) return false
     if (!isRecord(r.surface) || Object.keys(r.surface).length > 20) return false
     if (!Array.isArray(r.coords) || r.coords.length < 2 || r.coords.length > 200_000) return false
     if (!r.coords.every(c => isLonLat(c) && isNumber((c as unknown[])[2]))) return false

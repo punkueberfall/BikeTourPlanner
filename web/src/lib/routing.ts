@@ -66,9 +66,10 @@ export class RoutingError extends Error {
 }
 
 const RAD = Math.PI / 180
+export const wrapLongitude = (angle: number) => (angle > 180 ? angle - 360 : angle < -180 ? angle + 360 : angle)
 /** Metres between two points; flat-earth is accurate to well under 1 % at route-segment length. */
 export function metres(a: ArrayLike<number>, b: ArrayLike<number>): number {
-    return Math.hypot((a[0] - b[0]) * Math.cos(((a[1] + b[1]) / 2) * RAD), a[1] - b[1]) * 111_320
+    return Math.hypot(wrapLongitude(a[0] - b[0]) * Math.cos(((a[1] + b[1]) / 2) * RAD), a[1] - b[1]) * 111_320
 }
 
 /** Client-side request timeout allowing on-demand .rd5 tile downloads on NAS (BRouter aborts bad routes server-side at MAX_SECONDS). */

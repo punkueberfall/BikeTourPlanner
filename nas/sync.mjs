@@ -1,3 +1,4 @@
+import { hashText, separatePlans, isDate, isDay, validStops } from '../web/src/lib/tourContract.ts'
 import { createGuests } from './guests.mjs'
 import { createHash, createPublicKey, timingSafeEqual, verify } from 'node:crypto'
 import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
@@ -23,7 +24,6 @@ const isRecord = v => !!v && typeof v === 'object' && !Array.isArray(v)
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && k.length <= 160 && !FORBIDDEN_KEYS.has(k)
 const isNumber = v => typeof v === 'number' && Number.isFinite(v)
 const isNonNeg = v => isNumber(v) && v >= 0
-const isDate = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d/.test(v) && v.length <= 40
 const isLonLat = p => Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90
 
 function cleanStringRecord(obj, valueCheck, maxEntries) {
@@ -56,7 +56,7 @@ function isTour(t) {
     )
         return false
     if (t.ways !== undefined && (typeof t.ways !== 'string' || !WAYS_SET.has(t.ways))) return false
-    if (!Array.isArray(t.rides) || t.rides.length > 2000 || !t.rides.every(isDate)) return false
+    if (!Array.isArray(t.rides) || t.rides.length > 2000 || !t.rides.every(isDay)) return false
     if (t.rideChanges !== undefined && (!isRecord(t.rideChanges) || !cleanStringRecord(t.rideChanges, isDate, 4000))) return false
     if (
         !Array.isArray(t.strokes) ||
@@ -64,9 +64,11 @@ function isTour(t) {
         !t.strokes.every(s => Array.isArray(s) && s.length <= 50_000 && s.every(isLonLat))
     )
         return false
+    if (t.rideChanges !== undefined && !Object.keys(t.rideChanges).every(isDay)) return false
     const r = t.route
     if (!isRecord(r)) return false
     if (!isNonNeg(r.distance) || !isNonNeg(r.ascend) || !isNonNeg(r.descend)) return false
+    if (!validStops(r.stops, r.distance)) return false
     if (!isRecord(r.surface) || Object.keys(r.surface).length > 20) return false
     if (!Array.isArray(r.coords) || r.coords.length < 2 || r.coords.length > MAX_COORDS) return false
     if (!r.coords.every(c => isLonLat(c) && isNumber(c[2]))) return false
@@ -128,20 +130,6 @@ export function validatePayload(raw) {
     }
 }
 
-/** Tells versions of a tour apart (cyrb53); the browser has no crypto.subtle over plain HTTP. Same code in web/src/lib/sync.ts. */
-const hashText = (text) => {
-    let a = 0xdeadbeef
-    let b = 0x41c6ce57
-    for (let i = 0; i < text.length; i++) {
-        const c = text.charCodeAt(i)
-        a = Math.imul(a ^ c, 2654435761)
-        b = Math.imul(b ^ c, 1597334677)
-    }
-    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
-    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
-    return (b >>> 0).toString(36) + (a >>> 0).toString(36)
-}
-
 /** @type {WeakMap<object, string>} */
 const hashes = new WeakMap()
 const hashOf = tour => {
@@ -166,6 +154,7 @@ function mergeRides(a, b) {
 export function mergePayloads(server, client, nowMs = Date.now()) {
     const serverTours = new Map(server.tours.map(t => [t.id, t]))
     const clientTours = new Map(client.tours.map(t => [t.id, t]))
+    separatePlans(serverTours, clientTours, undefined, server.deleted, client.deleted)
     const ids = new Set([
         ...serverTours.keys(),
         ...clientTours.keys(),
@@ -546,7 +535,7 @@ export function createSyncServer({
                     const userHeader = user.email ? { 'X-Sync-User': user.email } : {}
                     // the browser says whose tours it sends; after a change of account they must not end up here
                     const expected = req.headers['x-sync-expect']
-                    if (expected && user.email && expected !== user.email)
+                    if (expected && expected !== user.email)
                         return respond(res, 409, JSON.stringify({ error: 'Different user' }), userHeader)
                     const entry = getStore(file)
                     await enqueue(entry, async () => {

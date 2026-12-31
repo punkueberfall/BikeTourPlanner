@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ESM server module in nas/
 import { validatePayload } from '../../nas/sync.mjs'
 import { fromGpx, toGpx } from '../src/lib/gpx'
-import { ridesOf, totals } from '../src/lib/stats'
+import { buildProfile } from '../src/lib/profile'
+import { byMonth, ridesOf, totals } from '../src/lib/stats'
 import { isTour, parseBackup, toBackup, type Tour } from '../src/lib/store'
 import { parseSyncPayload } from '../src/lib/sync'
 import { route, tour } from './helpers'
@@ -119,4 +120,61 @@ describe('tour validation contract across browser and NAS', () => {
             )
         }
     })
+})
+
+it('checks optional stops and actual calendar days consistently across browser and NAS', () => {
+    const stop = { point: [15, 47], name: 'Start', at: 0 }
+    for (const bad of [
+        {},
+        { ...stop, point: [181, 0] },
+        { ...stop, point: [0, 'x'] },
+        { ...stop, at: -1 },
+        { ...stop, at: 10001 },
+    ]) {
+        const t = tour({ route: route({ stops: [bad] as Tour['route']['stops'] }) })
+        expect(() => parseBackup(toBackup([t]))).toThrow()
+        expect(validatePayload({ version: 1, tours: [t], deleted: {} })).toBeNull()
+    }
+    for (const change of [
+        { rides: ['2026-13-40'] },
+        { rides: ['2026-02-31'] },
+        { rides: ['2026-01-02T12:00:00Z'] },
+        { rideChanges: { '2025-02-29': '2025-03-01' } },
+        { createdAt: '2026-02-28invalid' },
+        { updatedAt: '2026-02-31T12:00:00Z' },
+    ]) {
+        const t = tour(change)
+        expect(() => parseBackup(toBackup([t]))).toThrow()
+        expect(validatePayload({ version: 1, tours: [t], deleted: {} })).toBeNull()
+    }
+    const tours = [
+        tour({ rides: ['2024-02-29'], route: route({ stops: [{ ...stop, point: [15, 47] }] }) }),
+        tour({ id: 'b' }),
+    ]
+    expect(parseBackup(toBackup(tours))).toEqual(tours)
+    expect(validatePayload({ version: 1, tours, deleted: {} })).not.toBeNull()
+    const rides = ridesOf(tours, { ftp: 200, weight: 75 })
+    expect(byMonth(rides).reduce((sum, m) => sum + m.distance, 0)).toBe(totals(rides).distance)
+})
+it.each([1, -1])('takes the short way across the dateline in direction %i', direction => {
+    const [track] = fromGpx(
+        toGpx('Test', [
+            [179.99 * direction, 0, 1],
+            [-179.99 * direction, 0, 2],
+        ]),
+        'Test',
+    )
+    expect(track.route.distance).toBeCloseTo(2226.4, 1)
+    const p = buildProfile(track.route.coords)
+    expect(p.position.every(([x]) => Math.abs(x) > 179.98)).toBe(true)
+    expect(p.position.length).toBeLessThan(115)
+})
+it('bounds profile growth even on a discontinuous track', () => {
+    expect(
+        buildProfile([
+            [0, 0, 0],
+            [150, 0, 0],
+            [0, 0, 1],
+        ]).position.length,
+    ).toBeLessThanOrEqual(100000)
 })

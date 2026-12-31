@@ -102,6 +102,7 @@ export async function findApproaches(
 
     const settled = await runPool(tasks, 4, signal)
     signal?.throwIfAborted()
+    if (settled.every(r => r.status === 'rejected')) throw new Error('All approach requests failed')
     const found = settled.flatMap(r => (r.status === 'fulfilled' && r.value ? [r.value] : []))
     return deduplicateApproaches(found, 4)
 }

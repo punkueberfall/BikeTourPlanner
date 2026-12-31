@@ -1,4 +1,4 @@
-import { metres, type Point3, type Walk } from './routing'
+import { metres, wrapLongitude, type Point3, type Walk } from './routing'
 
 /** Elevation resampled to even steps, the basis for the chart, climbs and riding time. */
 export interface Profile {
@@ -52,7 +52,8 @@ export function buildProfile(coords: Point3[], distance?: number): Profile {
     for (let i = 1; i < coords.length; i++) cumulative.push(cumulative[i - 1] + metres(coords[i - 1], coords[i]))
     const total = cumulative[cumulative.length - 1]
     // analysis resolution, independent of the route length; the chart thins the samples itself
-    const count = Math.max(2, Math.ceil(total / 20))
+    // Keep 20 m samples for up to 2,000 km. A damaged track can jump continents.
+    const count = Math.min(100_000, Math.max(2, Math.ceil(total / 20)))
     const spacing = total / (count - 1)
     const step = (distance ?? total) / (count - 1)
     const raw: number[] = []
@@ -65,10 +66,11 @@ export function buildProfile(coords: Point3[], distance?: number): Profile {
         const t = span > 0 ? Math.min(1, (d - cumulative[k]) / span) : 0
         const mix = (axis: 0 | 1 | 2) => coords[k][axis] + (coords[k + 1][axis] - coords[k][axis]) * t
         raw.push(mix(2))
-        position.push([mix(0), mix(1)])
+        const lon = coords[k][0]
+        position.push([wrapLongitude(lon + wrapLongitude(coords[k + 1][0] - lon) * t), mix(1)])
     }
     // SRTM is noisy: average over about 100 m either side
-    const reach = Math.max(1, Math.round(100 / step))
+    const reach = Math.max(1, Math.round(100 / Math.max(step, spacing, 1)))
     const elevation = raw.map((_, i) => {
         const window = raw.slice(Math.max(0, i - reach), i + reach + 1)
         return window.reduce((a, b) => a + b, 0) / window.length

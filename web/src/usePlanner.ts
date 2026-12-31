@@ -271,10 +271,14 @@ export function usePlanner() {
     return {
         state,
         addStroke: (stroke: Stroke) => setStrokes([...latest.current.strokes, stroke]),
-        removePoint: (index: number) => setStrokes(latest.current.strokes.filter((_, i) => i !== index)),
+        reopen: (line: Stroke) => setStrokes([line]),
+        removePoint: (index: number) => {
+            if (latest.current.strokes[index]) setStrokes(latest.current.strokes.filter((_, i) => i !== index))
+        },
         /** Moves a tapped point; the start of a closed loop takes its end along. */
         movePoint: (index: number, to: Point2) => {
             const { strokes } = latest.current
+            if (strokes[index]?.length !== 1) return
             const [from] = strokes[index]
             setStrokes(strokes.map(s => (s.length === 1 && s[0][0] === from[0] && s[0][1] === from[1] ? [to] : s)))
         },
