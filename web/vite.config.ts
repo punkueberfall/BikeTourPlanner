@@ -9,6 +9,7 @@ const proxy = {
 }
 
 export default defineConfig({
+    base: process.env.VITE_BASE_PATH ?? '/',
     server: { port: Number(process.env.PORT ?? 3000), strictPort: true, proxy },
     preview: { port: Number(process.env.PORT ?? 3000), strictPort: true, proxy },
     worker: { format: 'es' },
@@ -17,6 +18,7 @@ export default defineConfig({
     plugins: [
         react(),
         VitePWA({
+            disable: process.env.VITE_DEMO_MODE === '1',
             registerType: 'prompt',
             useCredentials: true, // a login in front of the app also guards the manifest
             includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'theme.js'],

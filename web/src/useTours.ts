@@ -4,6 +4,8 @@
  * before it is shown, and is then synced (see `useSync`).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { demoMode } from './lib/demo'
+import { buildDemoTours } from './lib/demoTours'
 import { km } from './lib/format'
 import { rideType } from './lib/rideTypes'
 import {
@@ -66,6 +68,33 @@ export function useTours({ settings, setSettings, notify }: Omit<SyncDeps, 'setT
                     if (loadSyncUser() !== owner || accountKey() !== account) {
                         load()
                         return
+                    }
+                    if (demoMode && loaded.length === 0) {
+                        let seeded = false
+                        try {
+                            seeded = localStorage.getItem('demo-seeded-v1') === '1'
+                        } catch {
+                            seeded = false
+                        }
+                        if (!seeded) {
+                            const demoTours = buildDemoTours()
+                            try {
+                                localStorage.setItem('demo-seeded-v1', '1')
+                            } catch {
+                                // ignore storage errors in private browsing
+                            }
+                            changeTours(() => demoTours, account).then(
+                                () => {
+                                    if (!active) return
+                                    setAccountTours(demoTours, { owner, account })
+                                },
+                                () => {
+                                    if (!active) return
+                                    setAccountTours(demoTours, { owner, account })
+                                },
+                            )
+                            return
+                        }
                     }
                     setAccountTours(loaded, { owner, account })
                     runSync()

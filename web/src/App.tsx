@@ -1,3 +1,4 @@
+import { demoMode } from './lib/demo'
 import { guestMode } from './lib/guest'
 import { GuestAdmin } from './ui/Guests'
 import { BarChart3, Download, Map as MapIcon, Moon, Route as RouteIcon, Sun, SunMoon } from 'lucide-react'
@@ -74,6 +75,15 @@ export default function App() {
     const { toasts, notify, dismissToast } = useToasts()
     const { tours, sync, edit, add, remove, save, setPlaceNames } = useTours({ settings, setSettings, notify })
 
+    const [demoLoaded, setDemoLoaded] = useState(false)
+    useEffect(() => {
+        if (!demoMode || demoLoaded || !tours?.length) return
+        if (!planner.state.route && planner.state.strokes.length === 0) {
+            planner.showTour(tours[0])
+        }
+        setDemoLoaded(true)
+    }, [demoLoaded, planner, tours])
+
     useEffect(() => {
         return onTilesDownloaded(tiles =>
             notify(
@@ -145,7 +155,7 @@ export default function App() {
     const current = hash.startsWith('#/tour/') ? '#/touren' : hash === '#/strecke' ? '#/' : hash
 
     let page = null
-    if (!guestMode && hash === '#/gaeste') page = <GuestAdmin />
+    if (!guestMode && !demoMode && hash === '#/gaeste') page = <GuestAdmin />
     else if (hash === '#/touren')
         page = tours && (
             <Tours tours={tours} onChange={edit} onImport={add} onDelete={remove} onOpen={open} notify={notify} />
@@ -220,7 +230,7 @@ export default function App() {
         <div className={`app ${planning ? 'app-map' : ''}`}>
             <header className="top">
                 <a className="brand" href="#/">
-                    <img src="/favicon.svg" alt="" width="32" height="32" />
+                    <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="32" height="32" />
                     <span>BikeTourPlanner</span>
                 </a>
                 <nav aria-label="Hauptmenü">
@@ -243,7 +253,14 @@ export default function App() {
                             <Download size={18} /> Installieren
                         </button>
                     )}
-                    {guestMode ? (
+                    {demoMode ? (
+                        <button
+                            className="button"
+                            onClick={() => document.querySelector<HTMLDialogElement>('#demo-info')?.showModal()}
+                        >
+                            Demo
+                        </button>
+                    ) : guestMode ? (
                         <button
                             className="button"
                             onClick={() => document.querySelector<HTMLDialogElement>('#guest-info')?.showModal()}
@@ -278,6 +295,35 @@ export default function App() {
                 />
             </div>
             {page}
+            {demoMode && (
+                <dialog id="demo-info" className="dialog">
+                    <h2>Statische Demo</h2>
+                    <p>
+                        Diese Vorschau läuft ohne BRouter-Server direkt im Browser — mit drei steirischen
+                        Beispiel-Touren (Höhenpanorama, FTP-Zeiten, Belag, GPX-Export &amp; Statistik).
+                    </p>
+                    <p>
+                        Für echtes weltweites Straßen- und Gravel-Routing einfach selbst hosten (Windows oder
+                        Docker-NAS):
+                    </p>
+                    <div className="dialog-actions">
+                        <a
+                            className="button primary"
+                            href="https://github.com/punkueberfall/BikeTourPlanner"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            Auf GitHub ansehen
+                        </a>
+                        <button
+                            className="button"
+                            onClick={() => document.querySelector<HTMLDialogElement>('#demo-info')?.close()}
+                        >
+                            Schließen
+                        </button>
+                    </div>
+                </dialog>
+            )}
             <div className="toasts" role="status">
                 {needRefresh[0] && (
                     <div className="toast">
