@@ -1,3 +1,4 @@
+import { buildDemoRoute, demoMode } from './demo'
 import { roadKind, groundKind, type Section } from './sections'
 import { rideType, type Costs, type RouteFacts } from './rideTypes'
 
@@ -264,6 +265,7 @@ export async function fetchRoute(
     signal?: AbortSignal,
     timeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<Route> {
+    if (demoMode) return buildDemoRoute(req.points, req.typeId)
     let { points } = req
     for (;;) {
         try {
@@ -429,6 +431,7 @@ export function countTurns(coords: Point3[]): number {
 }
 
 export async function serverReady(): Promise<boolean> {
+    if (demoMode) return true
     try {
         // BRouter has no health page: without a request it answers 404, a proxy without BRouter 5xx
         return (await fetch('/brouter', { signal: AbortSignal.timeout(4000) })).status < 500
