@@ -15,7 +15,7 @@ Ein Link kann von mehreren Personen verwendet und weitergeleitet werden. Jede Pe
 
    | Variable | Wert |
    | --- | --- |
-   | `GUEST_ORIGIN` | `https://demo.example.org` durch den eigenen Gast-Host ersetzen, ohne Pfad, Port oder Schrägstrich am Ende. |
+   | `GUEST_ORIGIN` | `https://demo.example.org` durch den eigenen Gast-Host ersetzen, ohne Pfad, Port oder Schrägstrich am Ende. Mehrere Gast-Hosts lassen sich kommagetrennt angeben (z. B. `https://tour.example.org,https://demo.example.org`); der erste Eintrag wird für neue Einladungslinks verwendet. |
    | `GUEST_ADMIN_KEY` | Eigener Schlüssel mit 32–128 Zeichen aus Buchstaben, Ziffern, `-` oder `_`. Separat vom Sync-Token. |
    | `GUEST_BIND` | Standard `127.0.0.1:8789` für einen Tunnel auf dem Host. Bei einem separaten Tunnel-Container im selben Docker-Netz direkt `http://web:8080` verwenden. Bei einem Tunnel auf einem anderen Gerät die NAS-LAN-IP mit Port 8789 setzen und den Zugriff per Firewall auf den Tunnel beschränken. |
    | `GUEST_FEEDBACK_EMAIL` | Optional. Diese Adresse ist für Gäste sichtbar. Der Feedback-Button öffnet das Mailprogramm. |
