@@ -17,9 +17,19 @@ const json = (res, status, data = {}) => {
 // The invitation, browser cookie and on-disk verifier are three distinct values.
 export function createGuests({ dataDir, origin, adminKey, feedback = '', now = () => Date.now(), readBody,
     tokenMatches, upstream, fetchImpl, closures, osmClosures }) {
-    const site = new URL(origin)
-    if (site.protocol !== 'https:' || site.origin !== origin || site.port || !site.hostname.includes('.') ||
-        !/^[A-Za-z0-9_-]{32,128}$/.test(adminKey || '')) throw new Error('Check GUEST_ORIGIN and GUEST_ADMIN_KEY')
+    const rawOrigins = typeof origin === 'string'
+        ? origin.split(',').map(part => part.trim()).filter(Boolean)
+        : []
+    if (rawOrigins.length === 0 || !/^[A-Za-z0-9_-]{32,128}$/.test(adminKey || ''))
+        throw new Error('Check GUEST_ORIGIN and GUEST_ADMIN_KEY')
+    const originsByHost = new Map()
+    for (const entry of rawOrigins) {
+        const site = new URL(entry)
+        if (site.protocol !== 'https:' || site.origin !== entry || site.port || !site.hostname.includes('.'))
+            throw new Error('Check GUEST_ORIGIN and GUEST_ADMIN_KEY')
+        originsByHost.set(site.host, site.origin)
+    }
+    const primaryOrigin = rawOrigins[0]
     if (feedback && !/^[\w.+-]+@[\w.-]+\.[a-z]+$/i.test(feedback)) throw new Error('Invalid GUEST_FEEDBACK_EMAIL')
     const file = join(dataDir, 'guest-links.json')
     let links = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []
@@ -52,7 +62,7 @@ export function createGuests({ dataDir, origin, adminKey, feedback = '', now = (
             const link = { id: randomBytes(12).toString('hex'), label: label.trim(),
                 verifier: digest(digest(key)), expires: now() + days * DAY, lastUsed: null }
             commit([link, ...links])
-            url = origin + '/#invite=' + key
+            url = primaryOrigin + '/#invite=' + key
         } else if (action === 'extend' || action === 'revoke') {
             if (!links.some(l => l.id === id)) return json(res, 404)
             if (action === 'revoke') commit(links.filter(l => l.id !== id))
@@ -65,10 +75,11 @@ export function createGuests({ dataDir, origin, adminKey, feedback = '', now = (
     const router = createTileManager({ enabled: false, segmentsDir: '', fetchImpl })
     let active = 0
     const handle = async (req, res) => {
-        if (req.headers.host !== site.host || (req.headers.origin && req.headers.origin !== origin) ||
+        const matchedOrigin = originsByHost.get(req.headers.host)
+        if (!matchedOrigin || (req.headers.origin && req.headers.origin !== matchedOrigin) ||
             (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])))
             return json(res, 403)
-        const url = new URL(req.url, origin)
+        const url = new URL(req.url, matchedOrigin)
         const path = url.pathname
         const redeem = path === '/api/guest/session' && req.method === 'POST'
         let session = req.headers.cookie?.split(/;\s*/).find(c => c.startsWith(cookie + '='))?.slice(cookie.length + 1)

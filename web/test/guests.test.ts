@@ -147,4 +147,78 @@ describe('guest invitations', () => {
             }),
         )
     })
+    it('accepts multiple comma-separated HTTPS guest origins while enforcing same-host origin matching', async () => {
+        const dataDir = mkdtempSync(join(tmpdir(), 'biketour-guests-multi-'))
+        dirs.push(dataDir)
+        expect(() =>
+            createSyncServer({
+                dataDir,
+                guestAdminKey,
+                guestOrigin: 'https://tour.example.org,http://demo.example.org',
+            }),
+        ).toThrow()
+        const server = createSyncServer({
+            dataDir,
+            guestAdminKey,
+            guestOrigin: 'https://tour.example.org, https://demo.example.org',
+            token: 'private',
+            brouterUpstream: 'http://routing:17777',
+            fetchImpl: vi.fn(async () => new Response('route')),
+        })
+        const port = await listen(server)
+        const guest = await listen(server.guestServer)
+        const created = await call(port, '/api/invites', { action: 'create', days: 30, label: 'Multi' }, admin)
+        expect(created.code).toBe(200)
+        const { url, links } = JSON.parse(created.body)
+        expect(url).toMatch(/^https:\/\/tour\.example\.org\/#invite=[\w-]{43}$/)
+        const key = url.split('=')[1]
+
+        const primaryRedeem = await call(
+            guest,
+            '/api/guest/session',
+            { key },
+            { host: 'tour.example.org', origin: 'https://tour.example.org' },
+        )
+        expect(primaryRedeem.code).toBe(200)
+
+        const secondaryRedeem = await call(
+            guest,
+            '/api/guest/session',
+            { key },
+            { host: 'demo.example.org', origin: 'https://demo.example.org' },
+        )
+        expect(secondaryRedeem.code).toBe(200)
+
+        const mismatched = await call(
+            guest,
+            '/api/guest/session',
+            { key },
+            { host: 'tour.example.org', origin: 'https://demo.example.org' },
+        )
+        expect(mismatched.code).toBe(403)
+
+        const routeOk = await call(
+            guest,
+            '/brouter',
+            {},
+            {
+                host: 'demo.example.org',
+                origin: 'https://demo.example.org',
+                cookie: secondaryRedeem.cookie.split(';')[0],
+            },
+        )
+        expect(routeOk.code).toBe(200)
+
+        await call(port, '/api/invites', { action: 'revoke', id: links[0].id }, admin)
+        expect(
+            (
+                await call(
+                    guest,
+                    '/api/guest/session',
+                    { key },
+                    { host: 'demo.example.org', origin: 'https://demo.example.org' },
+                )
+            ).code,
+        ).toBe(403)
+    })
 })
